@@ -14,19 +14,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -100,7 +107,11 @@ fun ExploreScreen(
     var showAllRecommendations by remember { mutableStateOf(false) }
     var showAllPopular by remember { mutableStateOf(false) }
     var ingredientMode by remember { mutableStateOf(false) }
-    var searchOpen by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(true) }
+    var filterMenuOpen by remember { mutableStateOf(false) }
+    var favoriteOnly by remember { mutableStateOf(false) }
+    val exploreScroll = rememberScrollState()
+    val menusRequester = remember { BringIntoViewRequester() }
     var searchHistory by remember { mutableStateOf(SearchHistoryStore.counts(context)) }
     val hasDemo = remember(context) { context.getSharedPreferences("smartpantry_demo_v1", android.content.Context.MODE_PRIVATE).getBoolean("installed",false) }
     LaunchedEffect(search,searchOpen) {
@@ -120,7 +131,8 @@ fun ExploreScreen(
         (it.name.contains(search, ignoreCase = true) ||
             it.category.contains(search, ignoreCase = true) ||
             it.ingredients.contains(search, ignoreCase = true)) &&
-            (category == "Tümü" || it.category == category)
+            (category == "Tümü" || it.category == category) &&
+            (!favoriteOnly || engagements[it.id]?.isFavorite == true)
     }
     val shown = when (tab) {
         0 -> searched.sortedWith(
@@ -141,61 +153,157 @@ fun ExploreScreen(
         engagements = engagements + (recipe.id to updated)
         scope.launch { database.recipeEngagementDao().upsert(updated) }
     }
-    val categories = listOf("Tümü", "Kahvaltı", "Öğle Yemeği", "Akşam Yemeği", "Tatlı", "Fit", "Atıştırmalık")
+    val categories = listOf("Tümü", "Kahvaltı", "Öğle Yemeği", "Akşam Yemeği",
+        "Tatlı", "Çorba", "Fit", "Atıştırmalık", "Ana Yemek", "Salata", "Fırın", "Brunch")
+    val themePhotoNames = mapOf(
+        "Kahvaltı" to "Menemen", "Öğle Yemeği" to "Ton Balıklı Salata",
+        "Akşam Yemeği" to "Fırında Sebzeli Köfte", "Tatlı" to "Muzlu Puding",
+        "Çorba" to "Mercimek Çorbası", "Fit" to "Izgara Tavuklu Salata",
+        "Atıştırmalık" to "Peynirli Mini Sandviç", "Ana Yemek" to "İzmir Köfte",
+        "Salata" to "Çoban Salatası", "Fırın" to "Fırında Tavuk Kanat",
+        "Brunch" to "Avokadolu Yumurta Tostu"
+    )
+    fun coverFor(name: String): Recipe? = recipes.firstOrNull {
+        it.name.equals(name, ignoreCase = true) && !it.imageUri.isNullOrBlank()
+    }
+
 
     Column(
         Modifier.fillMaxSize().background(exploreCream)
-            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
+            .verticalScroll(exploreScroll).padding(horizontal = 15.dp)
     ) {
         if (hasDemo) {
-            Text("DEMO İÇERİK • Örnek yorum ve puanlar test amaçlıdır.",
-                fontSize = 11.sp, color = exploreGreen,
-                modifier = Modifier.padding(bottom = 5.dp))
+            Text("DEMO İÇERİK • Örnek puanlar ve yorumlar test amaçlıdır.",
+                fontSize = 10.sp, color = exploreGreen, modifier = Modifier.padding(top = 5.dp))
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Keşfet", modifier = Modifier.weight(1f), fontSize = 30.sp,
+            Text("♨", color = Color(0xFFEC671B), fontSize = 27.sp)
+            Spacer(Modifier.width(5.dp))
+            Text("SmartPantryChef", fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold, color = exploreInk)
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable { searchOpen = !searchOpen },
-                contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Search, contentDescription = "Tarif ara",
-                    tint = exploreInk, modifier = Modifier.size(27.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
+                .background(Brush.horizontalGradient(
+                    listOf(Color(0xFFFFF8F2), Color(0xFFFFE7CC), Color(0xFFFFF3E5))))
+                .padding(horizontal = 13.dp, vertical = 12.dp)
+        ) {
+            Text("🌿", modifier = Modifier.align(Alignment.TopEnd),
+                fontSize = 32.sp)
+            Column {
+                Text("Keşfet", fontSize = 27.sp,
+                    fontWeight = FontWeight.ExtraBold, color = exploreInk)
+                Text("İlham al, yeni tarifler keşfet, sofralarını zenginleştir.",
+                    fontSize = 12.sp, color = exploreMuted, lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 3.dp, end = 28.dp))
             }
         }
-        if (searchOpen) {
-            Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             OutlinedTextField(
                 value = search, onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(if (ingredientMode) "Malzemeni yaz..." else "Tarif veya malzeme ara...") },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Tarif, menü veya malzeme ara...", fontSize = 12.sp) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true, shape = RoundedCornerShape(20.dp),
+                singleLine = true, shape = RoundedCornerShape(25.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                    focusedBorderColor = exploreGreen, unfocusedBorderColor = Color(0xFFE9DCD2))
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedBorderColor = exploreGreen,
+                    unfocusedBorderColor = Color(0xFFE9DCD2))
             )
+            Box {
+                Box(
+                    Modifier.size(50.dp).clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFFFFE7D3))
+                        .clickable { filterMenuOpen = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Tune, contentDescription = "Tarif filtreleri",
+                        tint = exploreGreen, modifier = Modifier.size(24.dp))
+                }
+                DropdownMenu(
+                    expanded = filterMenuOpen,
+                    onDismissRequest = { filterMenuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Tüm tarifler") },
+                        onClick = { category = "Tümü"; favoriteOnly = false; filterMenuOpen = false }
+                    )
+                    categories.drop(1).forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = {
+                            category = option
+                            filterMenuOpen = false
+                        })
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("🥬 Temalara Göre Keşfet", fontSize = 22.sp,
-            fontWeight = FontWeight.ExtraBold, color = exploreInk)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            categories.drop(1).forEachIndexed { index, name ->
-                val shades = listOf(0xFFFFE5CC, 0xFFFFD9BE, 0xFFFFEBD6, 0xFFF5DCD0)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            val quickLinks = listOf(
+                Triple("🧭", "Keşfet", 0), Triple("🍽️", "Tarifler", 1),
+                Triple("▤", "Menüler", 2), Triple("♡", "Favoriler", 3),
+                Triple("♧", "Kaydedilenler", 4)
+            )
+            quickLinks.forEach { (emoji, label, id) ->
+                val active = (id == 0 && !favoriteOnly) || (id == 3 && favoriteOnly)
                 Column(
-                    Modifier.width(132.dp).clip(RoundedCornerShape(20.dp))
-                        .background(Color(shades[index % shades.size]))
-                        .clickable { category = if (category == name) "Tümü" else name }
-                        .padding(vertical = 19.dp, horizontal = 10.dp),
+                    modifier = Modifier.width(89.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (active) Color(0xFFFF8E20) else Color(0xFFFFEBDD))
+                        .clickable {
+                            when (id) {
+                                0 -> {
+                                    favoriteOnly = false
+                                    category = "Tümü"
+                                    search = ""
+                                    tab = 0
+                                    scope.launch { exploreScroll.animateScrollTo(0) }
+                                }
+                                1 -> onSeeAll(2)
+                                2 -> scope.launch { menusRequester.bringIntoView() }
+                                3 -> { favoriteOnly = !favoriteOnly; category = "Tümü" }
+                                4 -> onSeeAll(4)
+                            }
+                        }.padding(vertical = 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(listOf("🥐", "🍲", "🍝", "🍰", "🥗", "🥪")[index], fontSize = 32.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text(name, fontWeight = FontWeight.Bold, color = exploreInk,
-                        fontSize = 13.sp, maxLines = 1)
-                    if (category == name) Text("✓ Seçili", color = exploreGreen, fontSize = 11.sp)
+                    Text(emoji, fontSize = 23.sp,
+                        color = if (active) Color.White else exploreGreen)
+                    Spacer(Modifier.height(3.dp))
+                    Text(label, fontSize = if (label == "Kaydedilenler") 10.sp else 11.sp,
+                        maxLines = 1, fontWeight = FontWeight.Bold,
+                        color = if (active) Color.White else exploreInk)
                 }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("🌿 Temalara Göre Keşfet", modifier = Modifier.weight(1f),
+                fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
+            Text("Tüm Temalar ›", fontSize = 11.sp, color = exploreGreen,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onSeeAll(2) })
+        }
+        Spacer(Modifier.height(11.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            categories.drop(1).forEach { name ->
+                val photo = coverFor(themePhotoNames[name].orEmpty())
+                    ?: recipes.firstOrNull { it.category == name && !it.imageUri.isNullOrBlank() }
+                ExploreThemePhotoCard(
+                    name = name,
+                    photo = photo?.imageUri,
+                    selected = category == name,
+                    onClick = {
+                        category = if (category == name) "Tümü" else name
+                        favoriteOnly = false
+                    }
+                )
             }
         }
         Spacer(Modifier.height(23.dp))
