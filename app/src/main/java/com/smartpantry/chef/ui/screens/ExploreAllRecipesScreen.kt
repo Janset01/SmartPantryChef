@@ -40,6 +40,8 @@ fun ExploreAllRecipesScreen(
         1 -> "Bu Hafta Popüler"
         2 -> "Yeni Tarifler"
         3 -> "Haftanın Öne Çıkan 3 Tarifi"
+        4 -> "Kaydedilen Favori Tarifler"
+        5 -> "Tüm Tarifler"
         else -> "Sana Özel Öneriler"
     }
     val searchCounts = remember(context) { SearchHistoryStore.counts(context) }
@@ -51,10 +53,12 @@ fun ExploreAllRecipesScreen(
     }
     val sorted = remember(recipes, engagements, mode, searchCounts, query, weeklyViews) {
         recipes.filter {
-            query.isBlank() || it.name.contains(query, true) ||
-                it.category.contains(query, true) || it.ingredients.contains(query, true)
+            (mode != 4 || engagements[it.id]?.isFavorite == true) &&
+            (query.isBlank() || it.name.contains(query, true) ||
+                it.category.contains(query, true) || it.ingredients.contains(query, true))
         }.let { filtered ->
             when (mode) {
+                5, 4 -> filtered.sortedByDescending { it.id }
                 3 -> filtered.sortedWith(compareByDescending<Recipe> { weeklyViews[it.id] ?: 0 }
                     .thenByDescending { it.id }).take(3)
                 1 -> filtered.sortedWith(compareByDescending<Recipe> {
