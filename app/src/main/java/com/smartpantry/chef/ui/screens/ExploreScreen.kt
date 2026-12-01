@@ -110,6 +110,7 @@ fun ExploreScreen(
     var searchOpen by remember { mutableStateOf(true) }
     var filterMenuOpen by remember { mutableStateOf(false) }
     var favoriteOnly by remember { mutableStateOf(false) }
+    var showAllThemes by remember { mutableStateOf(false) }
     val exploreScroll = rememberScrollState()
     val menusRequester = remember { BringIntoViewRequester() }
     var searchHistory by remember { mutableStateOf(SearchHistoryStore.counts(context)) }
@@ -264,7 +265,7 @@ fun ExploreScreen(
                                     tab = 0
                                     scope.launch { exploreScroll.animateScrollTo(0) }
                                 }
-                                1 -> onSeeAll(2)
+                                1 -> onSeeAll(5)
                                 2 -> scope.launch { menusRequester.bringIntoView() }
                                 3 -> { favoriteOnly = !favoriteOnly; category = "Tümü" }
                                 4 -> onSeeAll(4)
@@ -285,14 +286,14 @@ fun ExploreScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("🌿 Temalara Göre Keşfet", modifier = Modifier.weight(1f),
                 fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
-            Text("Tüm Temalar ›", fontSize = 11.sp, color = exploreGreen,
+            Text(if (showAllThemes) "Daha Az ‹" else "Tüm Temalar ›", fontSize = 11.sp, color = exploreGreen,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onSeeAll(2) })
+                modifier = Modifier.clickable { showAllThemes = !showAllThemes })
         }
         Spacer(Modifier.height(11.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            categories.drop(1).forEach { name ->
+            (if (showAllThemes) categories.drop(1) else categories.drop(1).take(6)).forEach { name ->
                 val photo = coverFor(themePhotoNames[name].orEmpty())
                     ?: recipes.firstOrNull { it.category == name && !it.imageUri.isNullOrBlank() }
                 ExploreThemePhotoCard(
@@ -372,40 +373,49 @@ fun ExploreScreen(
                 }
             }
         }
-        Spacer(Modifier.height(21.dp))
+        Spacer(Modifier.height(23.dp))
         Card(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onExplorePantry),
-            shape = RoundedCornerShape(15.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0A6)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            shape = RoundedCornerShape(21.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE9D8)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFFFFF6E3), Color(0xFFFFE5B8), Color(0xFFFFCE82))
+            Box(Modifier.fillMaxWidth().height(158.dp)) {
+                val hero = coverFor("Domates Soslu Makarna")
+                    ?: recipes.firstOrNull { !it.imageUri.isNullOrBlank() }
+                if (hero != null && !hero.imageUri.isNullOrBlank()) {
+                    Image(
+                        painter = rememberAsyncImagePainter(hero.imageUri),
+                        contentDescription = "Evdeki malzemelerle hazırlayabileceğin yemek",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
                     )
-                ).padding(horizontal = 9.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExploreCookingPot(Modifier.size(52.dp))
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Elindeki Malzemelerle Keşfet", fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF432414), fontSize = 13.sp, lineHeight = 16.sp)
-                    Spacer(Modifier.height(3.dp))
-                    Text("Buzdolabındaki stoklarına göre tarif bul.",
-                        color = Color(0xFF795038), fontSize = 10.sp, lineHeight = 12.sp)
                 }
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier.size(32.dp)
-                        .shadow(5.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Color(0xFFFF8C27), Color(0xFFEC510E), Color(0xFFC9380B)))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("➜", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
-                        color = Color.White)
+                Box(Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFFFFEBDD), Color(0xFFFFEBDD),
+                            Color(0xE6FFEBDD), Color(0x10FFEBDD))
+                    )
+                ))
+                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.67f)
+                    .padding(start = 16.dp)) {
+                    Text("Elindeki Malzemelerle", fontSize = 17.sp,
+                        lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold,
+                        color = exploreInk)
+                    Text("Lezzetli Tarifler", fontSize = 19.sp,
+                        lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold,
+                        color = exploreInk)
+                    Spacer(Modifier.height(5.dp))
+                    Text("Kilerindeki ürünlerle neler yapabileceğini keşfet.",
+                        fontSize = 11.sp, lineHeight = 14.sp,
+                        maxLines = 2, color = exploreMuted)
+                    Spacer(Modifier.height(9.dp))
+                    Box(Modifier.clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xFFF66A16))
+                        .padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text("Hemen Keşfet ›", fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold, color = Color.White)
+                    }
                 }
             }
         }
@@ -433,41 +443,127 @@ fun ExploreScreen(
             }
         }
         Spacer(Modifier.height(26.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("🍽️ Sofranı Planla", fontSize = 21.sp,
+        Row(Modifier.fillMaxWidth().bringIntoViewRequester(menusRequester),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("▦  Özel Menü Seçenekleri", fontSize = 21.sp,
                 fontWeight = FontWeight.ExtraBold, color = exploreInk)
         }
-        Spacer(Modifier.height(5.dp))
-        Text("Hazır menülerden seç, tariflere kolayca ulaş.",
-            color = exploreMuted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
-        val menuCollections = com.smartpantry.chef.data.CuratedMenus.collections
-        menuCollections.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { menu ->
-                    Card(
-                        modifier = Modifier.weight(1f)
-                            .clickable { onOpenReadyMenus(menu.id) },
-                        shape = RoundedCornerShape(17.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBDD)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
-                        Column(Modifier.padding(13.dp)) {
-                            Text(menu.emoji, fontSize = 25.sp)
-                            Spacer(Modifier.height(5.dp))
-                            Text(menu.title, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                color = exploreInk, maxLines = 1)
-                            Text(menu.shortDescription, fontSize = 11.sp,
-                                color = exploreMuted, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis)
-                        }
+        val specialMenus = listOf(
+            Triple("misafir", "Fırında Tavuk Kanat", Color(0xFFFFE6C9)),
+            Triple("dogum", "Muzlu Puding", Color(0xFFFFE1EA)),
+            Triple("cay", "Pırasalı Börek", Color(0xFFF0E2F3)),
+            Triple("gun", "Zeytinyağlı Pırasa", Color(0xFFFFE7CB))
+        )
+        specialMenus.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                pair.forEach { (id, imageName, tint) ->
+                    val menu = com.smartpantry.chef.data.CuratedMenus.collections
+                        .firstOrNull { it.id == id }
+                    if (menu != null) {
+                        ExploreSpecialMenuCard(
+                            title = menu.title,
+                            subtitle = menu.shortDescription,
+                            icon = menu.emoji,
+                            photo = coverFor(imageName)?.imageUri,
+                            background = tint,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenReadyMenus(id) }
+                        )
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
         }
         Spacer(Modifier.height(30.dp))
+    }
+}
+
+@Composable
+private fun ExploreThemePhotoCard(
+    name: String,
+    photo: String?,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        Modifier.width(112.dp).clip(RoundedCornerShape(19.dp))
+            .background(if (selected) Color(0xFFFFD0AF) else Color(0xFFFFE9D5))
+            .clickable(onClick = onClick).padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth().height(82.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(Color(0xFFFFDFBF)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!photo.isNullOrBlank()) {
+                Image(
+                    painter = rememberAsyncImagePainter(photo),
+                    contentDescription = "$name kategorisi",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else Text("🍽️", fontSize = 30.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(name, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            color = exploreInk, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 2, minLines = 2,
+            lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
+        if (selected) Text("✓ Seçili", fontSize = 10.sp, color = exploreGreen)
+    }
+}
+
+@Composable
+private fun ExploreSpecialMenuCard(
+    title: String,
+    subtitle: String,
+    icon: String,
+    photo: String?,
+    background: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.height(136.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = background),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            if (!photo.isNullOrBlank()) {
+                Image(
+                    painter = rememberAsyncImagePainter(photo),
+                    contentDescription = "$title için örnek yemek",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            Box(Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    listOf(background, background, background.copy(alpha = 0.88f),
+                        background.copy(alpha = if (photo == null) 1f else 0.13f))
+                )
+            ))
+            Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.74f)
+                .padding(start = 10.dp)) {
+                Text(icon, fontSize = 22.sp)
+                Spacer(Modifier.height(2.dp))
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                    color = exploreInk, lineHeight = 17.sp, maxLines = 2)
+                Spacer(Modifier.height(5.dp))
+                Text(subtitle, fontSize = 10.sp, color = exploreInk,
+                    lineHeight = 12.sp, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                .size(25.dp).clip(CircleShape).background(Color.White),
+                contentAlignment = Alignment.Center) {
+                Text("›", fontSize = 24.sp, color = exploreGreen)
+            }
+        }
     }
 }
 
