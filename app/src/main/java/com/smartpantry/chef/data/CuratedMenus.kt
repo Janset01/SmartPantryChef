@@ -59,6 +59,41 @@ object CuratedMenus {
                 ))
             )
         ),
+        // Everyday collections matching the selected Explore design.
+        MenuCollection(
+            "dogum", "Doğum Günü", "Kutlamalara özel ikramlar", "🎂",
+            listOf(
+                ReadyMenu("Doğum Günü Sofrası", "4 yemek • kutlama menüsü", listOf(
+                    MenuDish("Ana yemek", "Fırında Tavuk Kanat"),
+                    MenuDish("Yan yemek", "Fırın Makarna"),
+                    MenuDish("Salata", "Çoban Salatası"),
+                    MenuDish("Tatlı", "Muzlu Puding")
+                )),
+                ReadyMenu("Pratik Doğum Günü İkramları", "4 yemek • kolay hazırlık", listOf(
+                    MenuDish("Atıştırmalık", "Peynirli Mini Sandviç"),
+                    MenuDish("Fırın", "Sebzeli Fırın Mücver"),
+                    MenuDish("Tatlı", "Yoğurtlu Çilek Kup"),
+                    MenuDish("Tatlı alternatifi", "Fırında Elma Tatlısı")
+                ))
+            )
+        ),
+        MenuCollection(
+            "gun", "Gün Menüsü", "Börek, salata ve tatlı ikramları", "🗓️",
+            listOf(
+                ReadyMenu("Klasik Gün Sofrası", "4 ikram • birlikte sunulabilir", listOf(
+                    MenuDish("Börek", "Pırasalı Börek"),
+                    MenuDish("Salata", "Yoğurtlu Havuç Salatası"),
+                    MenuDish("İkram", "Peynirli Mini Sandviç"),
+                    MenuDish("Tatlı", "Sütlaç")
+                )),
+                ReadyMenu("Pratik Gün İkramları", "4 ikram • hafif seçenekler", listOf(
+                    MenuDish("Fırın", "Sebzeli Fırın Mücver"),
+                    MenuDish("Salata", "Nohutlu Yeşil Salata"),
+                    MenuDish("İkram", "Peynirli Krep"),
+                    MenuDish("Tatlı", "Yoğurtlu Çilek Kup")
+                ))
+            )
+        ),
         MenuCollection(
             "iftar", "İftar & Sahur", "Öğüne uygun hazır menüler", "🌙",
             listOf(
