@@ -110,7 +110,6 @@ fun ExploreScreen(
     var searchOpen by remember { mutableStateOf(true) }
     var filterMenuOpen by remember { mutableStateOf(false) }
     var favoriteOnly by remember { mutableStateOf(false) }
-    var showAllThemes by remember { mutableStateOf(false) }
     val exploreScroll = rememberScrollState()
     val menusRequester = remember { BringIntoViewRequester() }
     var searchHistory by remember { mutableStateOf(SearchHistoryStore.counts(context)) }
@@ -156,14 +155,6 @@ fun ExploreScreen(
     }
     val categories = listOf("Tümü", "Kahvaltı", "Öğle Yemeği", "Akşam Yemeği",
         "Tatlı", "Çorba", "Fit", "Atıştırmalık", "Ana Yemek", "Salata", "Fırın", "Brunch")
-    val themePhotoNames = mapOf(
-        "Kahvaltı" to "Menemen", "Öğle Yemeği" to "Ton Balıklı Salata",
-        "Akşam Yemeği" to "Fırında Sebzeli Köfte", "Tatlı" to "Muzlu Puding",
-        "Çorba" to "Mercimek Çorbası", "Fit" to "Izgara Tavuklu Salata",
-        "Atıştırmalık" to "Peynirli Mini Sandviç", "Ana Yemek" to "İzmir Köfte",
-        "Salata" to "Çoban Salatası", "Fırın" to "Fırında Tavuk Kanat",
-        "Brunch" to "Avokadolu Yumurta Tostu"
-    )
     fun coverFor(name: String): Recipe? = recipes.firstOrNull {
         it.name.equals(name, ignoreCase = true) && !it.imageUri.isNullOrBlank()
     }
@@ -283,31 +274,6 @@ fun ExploreScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("🌿 Temalara Göre Keşfet", modifier = Modifier.weight(1f),
-                fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
-            Text(if (showAllThemes) "Daha Az ‹" else "Tüm Temalar ›", fontSize = 11.sp, color = exploreGreen,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { showAllThemes = !showAllThemes })
-        }
-        Spacer(Modifier.height(11.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            (if (showAllThemes) categories.drop(1) else categories.drop(1).take(6)).forEach { name ->
-                val photo = coverFor(themePhotoNames[name].orEmpty())
-                    ?: recipes.firstOrNull { it.category == name && !it.imageUri.isNullOrBlank() }
-                ExploreThemePhotoCard(
-                    name = name,
-                    photo = photo?.imageUri,
-                    selected = category == name,
-                    onClick = {
-                        category = if (category == name) "Tümü" else name
-                        favoriteOnly = false
-                    }
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -472,42 +438,6 @@ fun ExploreScreen(
             }
         }
         Spacer(Modifier.height(30.dp))
-    }
-}
-
-@Composable
-private fun ExploreThemePhotoCard(
-    name: String,
-    photo: String?,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Column(
-        Modifier.width(72.dp).clip(RoundedCornerShape(19.dp))
-            .background(if (selected) Color(0xFFFFD0AF) else Color(0xFFFFE9D5))
-            .clickable(onClick = onClick).padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(Modifier.fillMaxWidth().height(58.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(Color(0xFFFFDFBF)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (!photo.isNullOrBlank()) {
-                Image(
-                    painter = rememberAsyncImagePainter(photo),
-                    contentDescription = "$name kategorisi",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else Text("🍽️", fontSize = 30.sp)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(name, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-            color = exploreInk, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            maxLines = 2, minLines = 2,
-            lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
-        
     }
 }
 
