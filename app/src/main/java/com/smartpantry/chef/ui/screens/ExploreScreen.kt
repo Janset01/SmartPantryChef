@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -342,34 +344,39 @@ fun ExploreScreen(
         Spacer(Modifier.height(14.dp))
         Card(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onExplorePantry),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(13.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBD9)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
-            Box(Modifier.fillMaxWidth().height(140.dp)) {
-                val hero = coverFor("Domates Soslu Makarna")
-                Image(
-                    painter = rememberAsyncImagePainter(hero?.imageUri),
-                    contentDescription = "Makarna",
-                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.57f),
-                    contentScale = ContentScale.Crop
-                )
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-                    0f to Color(0xFFFFEBD9), 0.40f to Color(0xFFFFEBD9),
-                    0.54f to Color.Transparent, 1f to Color.Transparent
+            val bannerPhoto = remember {
+                val bytes = android.util.Base64.decode(explorePantryBannerPhoto, android.util.Base64.DEFAULT)
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }
+            Box(Modifier.fillMaxWidth().heightIn(min = 116.dp)) {
+                if (bannerPhoto != null) {
+                    Box(Modifier.matchParentSize()) {
+                        Image(bitmap = bannerPhoto, contentDescription = "Domates soslu makarna",
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.58f),
+                            contentScale = ContentScale.Crop)
+                    }
+                }
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                    0f to Color(0xFFFFEBD9), 0.38f to Color(0xFFFFEBD9),
+                    0.48f to Color(0xB3FFEBD9), 0.60f to Color.Transparent,
+                    1f to Color.Transparent
                 )))
-                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.48f)
-                    .padding(start = 12.dp, end = 3.dp)) {
-                    Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = 17.sp,
-                        lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
+                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.49f)
+                    .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
+                    Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = 16.sp,
+                        lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
                     Spacer(Modifier.height(4.dp))
                     Text("Kilerindeki malzemeleri değerlendir, pratik ve lezzetli yemekler keşfet.",
-                        fontSize = 11.sp, lineHeight = 13.sp, color = exploreInk, maxLines = 3)
+                        fontSize = 11.sp, lineHeight = 12.sp, color = exploreInk)
                     Spacer(Modifier.height(5.dp))
                     Box(Modifier.clip(RoundedCornerShape(12.dp))
                         .background(Brush.verticalGradient(listOf(Color(0xFFFF9D17), Color(0xFFEF7109))))
                         .padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        Text("Hemen Keşfet ›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Hemen Keşfet ›", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
@@ -664,3 +671,6 @@ private fun ExploreEmpty(message: String) {
         Text(message, Modifier.padding(19.dp), color = exploreMuted, fontSize = 13.sp)
     }
 }
+
+// Offline illustration cropped from the approved pantry banner reference.
+private const val explorePantryBannerPhoto = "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"
