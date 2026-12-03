@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -352,32 +353,36 @@ fun ExploreScreen(
                 val bytes = android.util.Base64.decode(explorePantryBannerPhoto, android.util.Base64.DEFAULT)
                 android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
             }
-            Box(Modifier.fillMaxWidth().heightIn(min = 116.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 340.dp
+                val minCardHeight = maxWidth / 3.2f
+                Box(Modifier.fillMaxWidth().heightIn(min = minCardHeight)) {
                 if (bannerPhoto != null) {
                     Box(Modifier.matchParentSize()) {
                         Image(bitmap = bannerPhoto, contentDescription = "Domates soslu makarna",
-                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.58f),
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.55f),
                             contentScale = ContentScale.Crop)
                     }
                 }
                 Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                    0f to Color(0xFFFFEBD9), 0.38f to Color(0xFFFFEBD9),
-                    0.48f to Color(0xB3FFEBD9), 0.60f to Color.Transparent,
+                    0f to Color(0xFFFFEBD9), 0.44f to Color(0xFFFFEBD9),
+                    0.51f to Color(0xD9FFEBD9), 0.64f to Color.Transparent,
                     1f to Color.Transparent
                 )))
-                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.49f)
-                    .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
-                    Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = 16.sp,
-                        lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
+                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(if (compact) 0.54f else 0.52f)
+                    .padding(start = 12.dp, end = 3.dp, top = 7.dp, bottom = 7.dp)) {
+                    Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = if (compact) 15.sp else 17.sp,
+                        lineHeight = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
                     Spacer(Modifier.height(4.dp))
-                    Text("Kilerindeki malzemeleri değerlendir, pratik ve lezzetli yemekler keşfet.",
-                        fontSize = 11.sp, lineHeight = 12.sp, color = exploreInk)
+                    Text("Kilerindekileri değerlendir, lezzetli tarifler keşfet.",
+                        fontSize = 12.sp, lineHeight = 14.sp, color = Color(0xFF241712))
                     Spacer(Modifier.height(5.dp))
-                    Box(Modifier.clip(RoundedCornerShape(12.dp))
+                    Box(Modifier.clip(RoundedCornerShape(8.dp))
                         .background(Brush.verticalGradient(listOf(Color(0xFFFF9D17), Color(0xFFEF7109))))
-                        .padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        Text("Hemen Keşfet ›", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        .padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Text("Hemen Keşfet ›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
+                }
                 }
             }
         }
