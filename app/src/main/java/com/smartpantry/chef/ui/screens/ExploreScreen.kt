@@ -365,21 +365,30 @@ fun ExploreScreen(
                     }
                 }
                 Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                    0f to Color(0xFFFFEBD9), 0.44f to Color(0xFFFFEBD9),
-                    0.51f to Color(0xD9FFEBD9), 0.64f to Color.Transparent,
+                    0f to Color(0xFFFFEBD9), 0.45f to Color(0xFFFFEBD9),
+                    0.49f to Color(0x55FFEBD9), 0.54f to Color.Transparent,
                     1f to Color.Transparent
                 )))
                 Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(if (compact) 0.54f else 0.52f)
                     .padding(start = 12.dp, end = 3.dp, top = 7.dp, bottom = 7.dp)) {
-                    Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = if (compact) 15.sp else 17.sp,
-                        lineHeight = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
+                    Box(Modifier.fillMaxWidth()) {
+                        Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = if (compact) 15.sp else 17.sp,
+                            lineHeight = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
+                        Canvas(Modifier.align(Alignment.TopEnd).size(18.dp).padding(1.dp)) {
+                            val accent = Color(0xFFF56B08)
+                            val stroke = 2.5.dp.toPx()
+                            drawLine(accent, Offset(size.width * .12f, size.height * .42f), Offset(size.width * .23f, size.height * .06f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(accent, Offset(size.width * .43f, size.height * .48f), Offset(size.width * .78f, size.height * .17f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(accent, Offset(size.width * .57f, size.height * .78f), Offset(size.width * .95f, size.height * .65f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        }
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text("Kilerindekileri değerlendir, lezzetli tarifler keşfet.",
                         fontSize = 12.sp, lineHeight = 14.sp, color = Color(0xFF241712))
                     Spacer(Modifier.height(5.dp))
-                    Box(Modifier.clip(RoundedCornerShape(8.dp))
+                    Box(Modifier.clip(CircleShape)
                         .background(Brush.verticalGradient(listOf(Color(0xFFFF9D17), Color(0xFFEF7109))))
-                        .padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        .padding(horizontal = 8.dp, vertical = 3.dp)) {
                         Text("Hemen Keşfet ›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
