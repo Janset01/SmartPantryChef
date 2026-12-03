@@ -28,6 +28,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.RoomService
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -77,10 +82,10 @@ private val exploreGreen = Color(0xFFD94A12)
 private val exploreGradient = Brush.verticalGradient(
     listOf(Color(0xFFFF8C35), Color(0xFFF25B18), Color(0xFFD9410C))
 )
-private val exploreInk = Color(0xFF38231B)
+private val exploreInk = Color(0xFF241712)
 private val exploreCream = Color(0xFFFFF8F2)
 private val exploreCard = Color(0xFFFFFDF9)
-private val exploreMuted = Color(0xFF766A62)
+private val exploreMuted = Color(0xFF514039)
 
 private fun displayRecipeTitle(name: String): String {
     val locale = java.util.Locale("tr", "TR")
@@ -238,15 +243,15 @@ fun ExploreScreen(
         Row(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val quickLinks = listOf(
-                Triple("🧭", "Keşfet", 0), Triple("🍽️", "Tarifler", 1),
-                Triple("▤", "Menüler", 2), Triple("♡", "Favoriler", 3),
-                Triple("♧", "Kaydedilenler", 4)
+                Triple(Icons.Outlined.Explore, "Keşfet", 0), Triple(Icons.Outlined.RoomService, "Tarifler", 1),
+                Triple(Icons.Outlined.Restaurant, "Menüler", 2), Triple(Icons.Outlined.StarBorder, "Favoriler", 3),
+                Triple(Icons.Outlined.BookmarkBorder, "Kaydedilenler", 4)
             )
-            quickLinks.forEach { (emoji, label, id) ->
+            quickLinks.forEach { (shortcutIcon, label, id) ->
                 val active = (id == 0 && !favoriteOnly) || (id == 3 && favoriteOnly)
                 Column(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                        .background(if (active) Color(0xFFFF8E20) else Color(0xFFFFEBDD))
+                    modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (active) Brush.verticalGradient(listOf(Color(0xFFFF9819), Color(0xFFEF6905))) else Brush.verticalGradient(listOf(Color(0xFFFFEBDD), Color(0xFFFFEBDD))))
                         .clickable {
                             when (id) {
                                 0 -> {
@@ -261,14 +266,15 @@ fun ExploreScreen(
                                 3 -> { favoriteOnly = !favoriteOnly; category = "Tümü" }
                                 4 -> onSeeAll(4)
                             }
-                        }.padding(vertical = 9.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        }.padding(horizontal = 1.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Text(emoji, fontSize = 23.sp,
-                        color = if (active) Color.White else exploreGreen)
-                    Spacer(Modifier.height(3.dp))
-                    Text(label, fontSize = if (label == "Kaydedilenler") 8.sp else 10.sp,
-                        maxLines = 1, fontWeight = FontWeight.Bold,
+                    Icon(shortcutIcon, contentDescription = null, modifier = Modifier.size(20.dp),
+                        tint = if (active) Color.White else Color(0xFFE9540D))
+                    Spacer(Modifier.height(2.dp))
+                    Text(label, fontSize = if (label == "Kaydedilenler") 10.sp else 11.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold,
                         color = if (active) Color.White else exploreInk)
                 }
             }
@@ -288,7 +294,7 @@ fun ExploreScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(label, color = if (selected) Color.White else exploreInk,
-                        fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -340,7 +346,7 @@ fun ExploreScreen(
             colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBD9)),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
-            Box(Modifier.fillMaxWidth().height(124.dp)) {
+            Box(Modifier.fillMaxWidth().height(140.dp)) {
                 val hero = coverFor("Domates Soslu Makarna")
                 Image(
                     painter = rememberAsyncImagePainter(hero?.imageUri),
@@ -354,16 +360,16 @@ fun ExploreScreen(
                 )))
                 Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.48f)
                     .padding(start = 12.dp, end = 3.dp)) {
-                    Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = 15.sp,
-                        lineHeight = 16.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
+                    Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = 17.sp,
+                        lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
                     Spacer(Modifier.height(4.dp))
                     Text("Kilerindeki malzemeleri değerlendir, pratik ve lezzetli yemekler keşfet.",
-                        fontSize = 10.sp, lineHeight = 11.sp, color = exploreInk, maxLines = 3)
+                        fontSize = 11.sp, lineHeight = 13.sp, color = exploreInk, maxLines = 3)
                     Spacer(Modifier.height(5.dp))
                     Box(Modifier.clip(RoundedCornerShape(12.dp))
                         .background(Brush.verticalGradient(listOf(Color(0xFFFF9D17), Color(0xFFEF7109))))
                         .padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        Text("Hemen Keşfet ›", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Hemen Keşfet ›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
