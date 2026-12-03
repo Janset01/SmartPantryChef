@@ -275,28 +275,20 @@ fun ExploreScreen(
         }
         Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             listOf("✨ Sana Özel", "🔥 Trendler", "🌿 Yeni Tarifler").forEachIndexed { index, label ->
                 val selected = tab == index
-                val scale by animateFloatAsState(
-                    targetValue = if (selected) 1.035f else 1f,
-                    label = "exploreTabScale"
-                )
-                val backgroundColor by animateColorAsState(
-                    targetValue = if (selected) Color(0xFFF16A20) else Color(0xFFFFE9D8),
-                    label = "exploreTabColor"
-                )
                 Box(
-                    Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(backgroundColor)
-                        .clickable { tab = index }
-                        .padding(horizontal = 17.dp, vertical = 13.dp)
+                    Modifier.weight(1f).height(32.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) Brush.verticalGradient(listOf(Color(0xFFFF9D17), Color(0xFFEF7109))) else Brush.verticalGradient(listOf(Color(0xFFFFEBDD), Color(0xFFFFEBDD))))
+                        .clickable { tab = index },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(label, color = if (selected) Color.White else Color(0xFFB94C17),
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(label, color = if (selected) Color.White else exploreInk,
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -344,39 +336,34 @@ fun ExploreScreen(
         Spacer(Modifier.height(14.dp))
         Card(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onExplorePantry),
-            shape = RoundedCornerShape(21.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE9D8)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBD9)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
-            Box(Modifier.fillMaxWidth().height(140.dp)) {
+            Box(Modifier.fillMaxWidth().height(124.dp)) {
                 val hero = coverFor("Domates Soslu Makarna")
-                    ?: recipes.firstOrNull { !it.imageUri.isNullOrBlank() }
-                if (hero != null && !hero.imageUri.isNullOrBlank()) {
-                    Image(
-                        painter = rememberAsyncImagePainter(hero.imageUri),
-                        contentDescription = "Evdeki malzemelerle hazırlayabileceğin yemek",
-                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.52f),
-                        contentScale = ContentScale.Crop
-                    )
-                }
-                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.49f)
-                    .padding(start = 16.dp)) {
-                    Text("Elindeki Malzemelerle", fontSize = 16.sp,
-                        lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold,
-                        color = exploreInk)
-                    Text("Lezzetli Tarifler", fontSize = 17.sp,
-                        lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold,
-                        color = exploreInk)
+                Image(
+                    painter = rememberAsyncImagePainter(hero?.imageUri),
+                    contentDescription = "Makarna",
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.57f),
+                    contentScale = ContentScale.Crop
+                )
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+                    0f to Color(0xFFFFEBD9), 0.40f to Color(0xFFFFEBD9),
+                    0.54f to Color.Transparent, 1f to Color.Transparent
+                )))
+                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.48f)
+                    .padding(start = 12.dp, end = 3.dp)) {
+                    Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = 15.sp,
+                        lineHeight = 16.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Kilerindeki malzemeleri değerlendir, pratik ve lezzetli yemekler keşfet.",
+                        fontSize = 10.sp, lineHeight = 11.sp, color = exploreInk, maxLines = 3)
                     Spacer(Modifier.height(5.dp))
-                    Text("Kilerindeki ürünlerle neler yapabileceğini keşfet.",
-                        fontSize = 11.sp, lineHeight = 14.sp,
-                        maxLines = 2, color = exploreMuted)
-                    Spacer(Modifier.height(9.dp))
-                    Box(Modifier.clip(RoundedCornerShape(22.dp))
-                        .background(Color(0xFFF66A16))
-                        .padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        Text("Hemen Keşfet ›", fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold, color = Color.White)
+                    Box(Modifier.clip(RoundedCornerShape(12.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFFFF9D17), Color(0xFFEF7109))))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)) {
+                        Text("Hemen Keşfet ›", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
