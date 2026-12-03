@@ -301,6 +301,47 @@ fun ExploreScreen(
             }
         }
         Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(23.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when (tab) {
+                    0 -> "Sana Özel Öneriler ✨"
+                    1 -> "🔥 Trend Tarifler"
+                    else -> "🌿 Yeni Tarifler"
+                },
+                modifier = Modifier.weight(1f),
+                fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk
+            )
+            Text("Tümünü Gör ›", modifier = Modifier.clickable {
+                onSeeAll(tab)
+            }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = exploreGreen)
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            when (tab) {
+                0 -> "Arama alışkanlıkların, favorilerin ve günlük çeşitliliğe göre önerildi."
+                1 -> "Tariflerin aldığı puanlara göre sıralandı."
+                else -> "En son eklenen tariflere göz at."
+            },
+            fontSize = 13.sp, color = exploreMuted
+        )
+        Spacer(Modifier.height(15.dp))
+        if (shown.isEmpty()) {
+            ExploreEmpty("Henüz bu bölümde tarif bulunmuyor.")
+        } else {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                (if (showAllRecommendations) shown else shown.take(5)).forEach { recipe ->
+                    ExploreFeaturedRecommendationCard(recipe, engagements[recipe.id],
+                        onFavoriteClick = { toggleFavorite(recipe) },
+                        onClick = { onRecipeClick(recipe) })
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
         Card(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onExplorePantry),
             shape = RoundedCornerShape(21.dp),
@@ -374,47 +415,7 @@ fun ExploreScreen(
             }
             Spacer(Modifier.height(10.dp))
         }
-        Spacer(Modifier.height(23.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                when (tab) {
-                    0 -> "Sana Özel Öneriler ✨"
-                    1 -> "🔥 Trend Tarifler"
-                    else -> "🌿 Yeni Tarifler"
-                },
-                modifier = Modifier.weight(1f),
-                fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk
-            )
-            Text("Tümünü Gör ›", modifier = Modifier.clickable {
-                onSeeAll(tab)
-            }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = exploreGreen)
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(
-            when (tab) {
-                0 -> "Arama alışkanlıkların, favorilerin ve günlük çeşitliliğe göre önerildi."
-                1 -> "Tariflerin aldığı puanlara göre sıralandı."
-                else -> "En son eklenen tariflere göz at."
-            },
-            fontSize = 13.sp, color = exploreMuted
-        )
-        Spacer(Modifier.height(15.dp))
-        if (shown.isEmpty()) {
-            ExploreEmpty("Henüz bu bölümde tarif bulunmuyor.")
-        } else {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                (if (showAllRecommendations) shown else shown.take(5)).forEach { recipe ->
-                    ExploreFeaturedRecommendationCard(recipe, engagements[recipe.id],
-                        onFavoriteClick = { toggleFavorite(recipe) },
-                        onClick = { onRecipeClick(recipe) })
-                }
-            }
-        }
-        Spacer(Modifier.height(23.dp))
-        Spacer(Modifier.height(23.dp))
+        Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("🔥 Bu Hafta Popüler", modifier = Modifier.weight(1f),
                 fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
