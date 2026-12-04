@@ -282,7 +282,7 @@ fun ExploreScreen(
                                     scope.launch { exploreScroll.animateScrollTo(0) }
                                 }
                                 1 -> onSeeAll(5)
-                                2 -> scope.launch { menusRequester.bringIntoView() }
+                                2 -> onOpenReadyMenus("all")
                                 3 -> { favoriteOnly = !favoriteOnly; category = "Tümü" }
                                 4 -> onSeeAll(4)
                             }
@@ -360,8 +360,10 @@ fun ExploreScreen(
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().bringIntoViewRequester(menusRequester),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("▦  Özel Menü Seçenekleri", fontSize = 21.sp,
+            Text("▦  Özel Menü Seçenekleri", modifier = Modifier.weight(1f), fontSize = 21.sp,
                 fontWeight = FontWeight.ExtraBold, color = exploreInk)
+            Text("Tümünü Gör ›", modifier = Modifier.clickable { onOpenReadyMenus("all") },
+                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = exploreGreen)
         }
         Spacer(Modifier.height(12.dp))
         val specialMenus = listOf(

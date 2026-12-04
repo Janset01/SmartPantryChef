@@ -100,62 +100,20 @@ fun ExploreAllRecipesScreen(
             }
         }
     }
-    if (mode == 5) {
+    key(mode) {
         AllRecipesCatalog(
-            recipes = sorted, allCategories = recipes.map { it.category },
+            title = title, recipes = sorted, allCategories = sorted.map { it.category },
             engagements = engagements, query = query, onQueryChange = { query = it },
             onBack = onBack, onRecipeClick = onRecipeClick
         )
-        return
-    }
-    Column(Modifier.fillMaxSize().background(Color(0xFFFFF8F2))) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Geri", color = Color(0xFFEC651D)) }
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 21.sp, color = Color(0xFF38231B))
-        }
-        OutlinedTextField(value = query, onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
-            label = { Text("Bu tariflerde ara") }, singleLine = true)
-        Text(sorted.size.toString() + " tarif", color = Color(0xFF86665A),
-            fontSize = 12.sp, modifier = Modifier.padding(16.dp))
-        LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(sorted, key = { it.id }) { recipe ->
-                Card(modifier = Modifier.fillMaxWidth().clickable { onRecipeClick(recipe) },
-                    shape = RoundedCornerShape(17.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!recipe.imageUri.isNullOrBlank()) {
-                            Image(painter = rememberAsyncImagePainter(recipe.imageUri),
-                                contentDescription = recipe.name,
-                                modifier = Modifier.size(95.dp).clip(RoundedCornerShape(12.dp)),
-                                contentScale = ContentScale.Crop)
-                        } else {
-                            Box(Modifier.size(95.dp).background(Color(0xFFFFE5D1)),
-                                contentAlignment = Alignment.Center) { Text("🍽️",fontSize=35.sp) }
-                        }
-                        Column(Modifier.weight(1f).padding(12.dp)) {
-                            Text(recipe.name, fontWeight = FontWeight.Bold, color = Color(0xFF38231B))
-                            Spacer(Modifier.height(5.dp))
-                            Text(recipe.category + "  •  " + recipe.preparationTime,
-                                color = Color(0xFF947366), fontSize = 12.sp)
-                            Text("★ " + RecipeRatingCalculator.displayAverage(engagements[recipe.id]?.averageRating ?: 0.0),
-                                color = Color(0xFFED6A23), fontSize = 12.sp)
-                        }
-                        Text("›", fontSize = 27.sp, color = Color(0xFFED6A23),
-                            modifier = Modifier.padding(end = 14.dp))
-                    }
-                }
-            }
-        }
     }
 }
 
-private val catalogCream = Color(0xFFFFF4E7)
-private val catalogInk = Color(0xFF412016)
-private val catalogMuted = Color(0xFF79513D)
-private val catalogOrange = Color(0xFFDA5008)
-private val catalogBorder = Color(0xFFEACCB3)
+internal val catalogCream = Color(0xFFFFF4E7)
+internal val catalogInk = Color(0xFF412016)
+internal val catalogMuted = Color(0xFF79513D)
+internal val catalogOrange = Color(0xFFDA5008)
+internal val catalogBorder = Color(0xFFEACCB3)
 private val catalogLocale = java.util.Locale.forLanguageTag("tr-TR")
 
 private fun catalogMinutes(value: String): Int? {
@@ -167,14 +125,16 @@ private fun catalogMinutes(value: String): Int? {
 }
 
 @Composable
-private fun AllRecipesCatalog(
+internal fun AllRecipesCatalog(
+    title: String,
     recipes: List<Recipe>,
     allCategories: List<String>,
     engagements: Map<Int, RecipeEngagement>,
     query: String,
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
-    onRecipeClick: (Recipe) -> Unit
+    onRecipeClick: (Recipe) -> Unit,
+    missingRecipes: List<String> = emptyList()
 ) {
     var category by rememberSaveable { mutableStateOf("Tümü") }
     var maxMinutes by rememberSaveable { mutableStateOf(0) }
@@ -217,7 +177,7 @@ private fun AllRecipesCatalog(
                         TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp)) {
                             Text("← Geri", color = catalogOrange, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
-                        Text("Tüm Tarifler", fontFamily = FontFamily.Serif,
+                        Text(title, fontFamily = FontFamily.Serif,
                             fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold,
                             color = catalogInk, modifier = Modifier.fillMaxWidth(.77f))
                         Spacer(Modifier.height(13.dp))
@@ -294,11 +254,15 @@ private fun AllRecipesCatalog(
         items(visible, key = { it.id }) { recipe ->
             CatalogRecipeCard(recipe, engagements[recipe.id], onClick = { onRecipeClick(recipe) })
         }
+        if (missingRecipes.isNotEmpty()) item {
+            Text("Henüz eklenmemiş tarifler: " + missingRecipes.joinToString(", "),
+                color = catalogMuted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+        }
     }
 }
 
 @Composable
-private fun CatalogPill(label: String, icon: ImageVector?, selected: Boolean, dropdown: Boolean, onClick: () -> Unit) {
+internal fun CatalogPill(label: String, icon: ImageVector?, selected: Boolean, dropdown: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Row(
         Modifier.clip(shape)
@@ -320,7 +284,7 @@ private fun CatalogPill(label: String, icon: ImageVector?, selected: Boolean, dr
 }
 
 @Composable
-private fun CatalogFilter(label: String, icon: ImageVector, active: Boolean, options: List<String>,
+internal fun CatalogFilter(label: String, icon: ImageVector, active: Boolean, options: List<String>,
                           selected: String, onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -336,7 +300,7 @@ private fun CatalogFilter(label: String, icon: ImageVector, active: Boolean, opt
 }
 
 @Composable
-private fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, onClick: () -> Unit) {
+internal fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
@@ -382,7 +346,7 @@ private fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, onC
 }
 
 @Composable
-private fun CatalogHeaderArt(modifier: Modifier) {
+internal fun CatalogHeaderArt(modifier: Modifier) {
     val art = remember {
         val bytes = android.util.Base64.decode(catalogApprovedHeaderImage, android.util.Base64.DEFAULT)
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
