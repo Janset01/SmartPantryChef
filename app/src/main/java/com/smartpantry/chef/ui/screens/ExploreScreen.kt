@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -577,24 +577,32 @@ private val exploreRecommendationWidth = 285.dp
 private val exploreRecommendationHeight = 166.dp
 
 @Composable
-private fun ExploreRecommendationRow(
+internal fun ExploreRecommendationRow(
     recipes: List<Recipe>,
     engagements: Map<Int, RecipeEngagement>,
     onFavoriteClick: (Recipe) -> Unit,
-    onRecipeClick: (Recipe) -> Unit
+    onRecipeClick: (Recipe) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        recipes.forEach { recipe ->
-            ExploreFeaturedRecommendationCard(
-                recipe = recipe,
-                engagement = engagements[recipe.id],
-                onFavoriteClick = { onFavoriteClick(recipe) },
-                onClick = { onRecipeClick(recipe) }
-            )
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val cardWidth = minOf(exploreRecommendationWidth, maxWidth)
+        // The viewport and every item use the same explicit height, including
+        // the final row of the vertically scrolling Explore screen.
+        androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.fillMaxWidth().height(exploreRecommendationHeight),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            items(recipes.size, key = { recipes[it].id }) { index ->
+                val recipe = recipes[index]
+                ExploreFeaturedRecommendationCard(
+                    recipe = recipe,
+                    engagement = engagements[recipe.id],
+                    cardWidth = cardWidth,
+                    onFavoriteClick = { onFavoriteClick(recipe) },
+                    onClick = { onRecipeClick(recipe) }
+                )
+            }
         }
     }
 }
@@ -603,12 +611,14 @@ private fun ExploreRecommendationRow(
 private fun ExploreFeaturedRecommendationCard(
     recipe: Recipe,
     engagement: RecipeEngagement?,
+    cardWidth: androidx.compose.ui.unit.Dp,
     onFavoriteClick: () -> Unit,
     onClick: () -> Unit
 ) {
     // Match the HomeScreen "İlham Veren Tarifler" card dimensions and styling.
     Box(
-        Modifier.requiredSize(width = exploreRecommendationWidth, height = exploreRecommendationHeight)
+        Modifier.size(width = cardWidth, height = exploreRecommendationHeight)
+            .testTag("explore-recipe-card-${recipe.id}")
             .clip(RoundedCornerShape(21.dp))
             .background(Color(0xFFDDAF91))
     ) {
