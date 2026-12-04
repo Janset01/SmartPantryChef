@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -382,50 +383,26 @@ private fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, onC
 
 @Composable
 private fun CatalogHeaderArt(modifier: Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val wave = Path().apply {
-            moveTo(w*.55f,h*.32f); cubicTo(w*.7f,-h*.14f,w*.83f,h*.13f,w,h*.03f)
-            lineTo(w,h*.55f); cubicTo(w*.85f,h*.4f,w*.74f,h*.22f,w*.55f,h*.32f); close()
-        }
-        drawPath(wave, Color(0xFFFFE4C6))
-        val x = w*.79f
-        val y = h*.29f
-        val p = minOf(w*.20f,h*.43f)
-        val orange = Color(0xFFE87922)
-        val deep = Color(0xFFB94E13)
-        // Pot, lid, handles and steam, drawn as scalable decoration.
-        drawRoundRect(deep, Offset(x-p*.10f,y+p*.12f), Size(p*.16f,p*.14f), CornerRadius(p*.05f))
-        drawRoundRect(deep, Offset(x+p*.84f,y+p*.12f), Size(p*.16f,p*.14f), CornerRadius(p*.05f))
-        drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFFFB56B),orange),startY=y,endY=y+p*.50f),
-            Offset(x,y), Size(p*.90f,p*.54f), CornerRadius(p*.16f))
-        drawOval(deep, Offset(x-p*.035f,y-p*.06f), Size(p*.97f,p*.12f))
-        drawOval(Color(0xFFFFAE61), Offset(x,y-p*.09f), Size(p*.90f,p*.14f))
-        drawRoundRect(deep, Offset(x+p*.36f,y-p*.18f), Size(p*.20f,p*.11f), CornerRadius(p*.04f))
-        for (i in 0..1) {
-            val sx = x+p*(.28f+i*.30f)
-            val steam=Path().apply {
-                moveTo(sx,y-p*.23f); cubicTo(sx-p*.12f,y-p*.34f,sx+p*.13f,y-p*.38f,sx,y-p*.55f)
-            }
-            drawPath(steam,Color(0xFFEFC099),style=Stroke(width=2.dp.toPx()))
-        }
-        val stem=Offset(x-p*.15f,y+p*.46f)
-        val end=Offset(x-p*.51f,y-p*.13f)
-        drawLine(Color(0xFF718744),stem,end,strokeWidth=1.5.dp.toPx())
-        for(i in 0..2) {
-            val t=(i+1)*.22f
-            val base=Offset(stem.x+(end.x-stem.x)*t,stem.y+(end.y-stem.y)*t)
-            for(sign in listOf(-1f,1f)) {
-                val tip=Offset(base.x+p*.23f*sign,base.y-p*.19f)
-                val leaf=Path().apply {
-                    moveTo(base.x,base.y)
-                    quadraticBezierTo(base.x+p*.18f*sign,base.y+p*.015f,tip.x,tip.y)
-                    quadraticBezierTo(base.x+p*.035f*sign,base.y-p*.17f,base.x,base.y)
-                    close()
-                }
-                drawPath(leaf,if(i%2==0) Color(0xFF849C51) else Color(0xFF627E3F))
+    val art = remember {
+        val bytes = android.util.Base64.decode(catalogApprovedHeaderImage, android.util.Base64.DEFAULT)
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }
+    Box(modifier) {
+        if (art != null) {
+            Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(.55f).aspectRatio(380f / 146f)) {
+                Image(bitmap = art, contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                // Only soften the outer left seam; preserve the original pot, fabric and leaves.
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                    0f to catalogCream, .15f to Color.Transparent, 1f to Color.Transparent
+                )))
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color.Transparent, .94f to Color.Transparent, 1f to catalogCream
+                )))
             }
         }
     }
 }
+
+// Cropped directly from the approved full-resolution catalog mockup.
+private const val catalogApprovedHeaderImage = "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"
