@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.rememberAsyncImagePainter
 import com.smartpantry.chef.data.*
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private val readyLocale = Locale.forLanguageTag("tr-TR")
 private val permanentMenuIds = listOf("misafir", "dogum", "cay", "gun")
@@ -50,6 +51,13 @@ fun ReadyMenusScreen(
     val db = remember(context) { AppDatabase.getDatabase(context) }
     var recipes by remember { mutableStateOf<List<Recipe>>(emptyList()) }
     var engagements by remember { mutableStateOf<Map<Int, RecipeEngagement>>(emptyMap()) }
+    val scope = rememberCoroutineScope()
+    val toggleSaved: (Recipe) -> Unit = { recipe ->
+        val old = engagements[recipe.id] ?: RecipeEngagement(recipeId = recipe.id)
+        val next = old.copy(isFavorite = !old.isFavorite)
+        engagements = engagements + (recipe.id to next)
+        scope.launch { db.recipeEngagementDao().upsert(next) }
+    }
     var collectionId by rememberSaveable(initialCollectionId) { mutableStateOf(initialCollectionId) }
     var selectedTitle by rememberSaveable(initialCollectionId) { mutableStateOf<String?>(null) }
     var selectedOwner by rememberSaveable(initialCollectionId) { mutableStateOf<String?>(null) }
@@ -82,7 +90,7 @@ fun ReadyMenusScreen(
                 title = selectedMenu.title, recipes = filtered,
                 allCategories = matchedRecipes.map { it.category }, engagements = engagements,
                 query = dishSearch, onQueryChange = { dishSearch = it },
-                onBack = back, onRecipeClick = onRecipeClick,
+                onBack = back, onRecipeClick = onRecipeClick, onToggleSaved = toggleSaved,
                 missingRecipes = selectedMenu.dishes.filter { matched(it.recipeName) == null }.map { it.recipeName }
             )
         }
@@ -108,6 +116,9 @@ fun ReadyMenusScreen(
                         }
                         Text(title, fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 34.sp,
                             fontWeight = FontWeight.Bold, color = catalogInk, modifier = Modifier.fillMaxWidth(.77f))
+                        Text("Her sofraya uygun, birbirinden lezzetli menüler.",
+                            color = catalogMuted, fontSize = 12.sp, lineHeight = 15.sp,
+                            modifier = Modifier.padding(top = 4.dp))
                         Spacer(Modifier.height(13.dp))
                         BasicTextField(value = search, onValueChange = { search = it }, singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -145,37 +156,58 @@ fun ReadyMenusScreen(
         }
         items(visible, key = { it.first.id + ":" + it.second.title }) { (collection, menu) ->
             val matchedDishes = menu.dishes.mapNotNull { matched(it.recipeName) }
-            val photo = matchedDishes.firstOrNull { !it.imageUri.isNullOrBlank() &&
-                it.category.equals("Ana Yemek", true) }?.imageUri
-                ?: matchedDishes.firstOrNull { !it.imageUri.isNullOrBlank() }?.imageUri
+            val covers = matchedDishes.sortedBy { if (it.category.equals("Ana Yemek", true)) 0 else 1 }
+                .mapNotNull { it.imageUri?.takeIf { uri -> uri.isNotBlank() } }.distinct().take(4)
+            val openMenu: () -> Unit = {
+                selectedOwner = collection.id; selectedTitle = menu.title; dishSearch = ""
+            }
             Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable {
-                    selectedOwner = collection.id; selectedTitle = menu.title; dishSearch = ""
-                },
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(onClick = openMenu),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFCF9)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(100.dp).height(88.dp).clip(RoundedCornerShape(13.dp))
-                        .background(Color(0xFFFFE6D0)), contentAlignment = Alignment.Center) {
-                        if (!photo.isNullOrBlank()) Image(rememberAsyncImagePainter(photo), menu.title,
-                            Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Icon(Icons.Outlined.Restaurant, null, tint = catalogOrange, modifier = Modifier.size(32.dp))
-                    }
-                    Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
-                        Text(menu.title, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
-                            color = catalogInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(4.dp))
-                        Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFE6CE))
-                            .padding(horizontal = 7.dp, vertical = 3.dp)) {
-                            Text(collection.title, fontSize = 11.sp, color = catalogInk)
+                Column {
+                    // Wide cover uses real photographs of dishes in this menu, not an unrelated stock photo.
+                    Box(Modifier.fillMaxWidth().aspectRatio(1.8f)
+                        .clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFE6D0))) {
+                        if (covers.isEmpty()) {
+                            Icon(Icons.Outlined.Restaurant, null, tint = catalogOrange,
+                                modifier = Modifier.align(Alignment.Center).size(48.dp))
+                        } else if (covers.size == 1) {
+                            Image(rememberAsyncImagePainter(covers.first()), menu.title,
+                                Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Image(rememberAsyncImagePainter(covers.first()), menu.title,
+                                    Modifier.weight(.56f).fillMaxHeight(), contentScale = ContentScale.Crop)
+                                Column(Modifier.weight(.44f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    covers.drop(1).take(2).forEach { uri ->
+                                        Image(rememberAsyncImagePainter(uri), null,
+                                            Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Crop)
+                                    }
+                                }
+                            }
                         }
-                        Spacer(Modifier.height(5.dp))
-                        Text("${menu.dishes.size} yemek • ${matchedDishes.size} tarif mevcut",
-                            color = catalogMuted, fontSize = 12.sp)
                     }
-                    Icon(Icons.Outlined.KeyboardArrowRight, "Menüyü aç", tint = catalogOrange, modifier = Modifier.size(23.dp))
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp)) {
+                        Text(menu.title, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold,
+                            color = catalogInk)
+                        Spacer(Modifier.height(5.dp))
+                        Text("${menu.dishes.size} tarif • ${collection.title}", color = catalogMuted, fontSize = 12.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Text(menu.dishes.joinToString(", ") { it.recipeName }, color = catalogInk,
+                            fontSize = 12.sp, lineHeight = 17.sp)
+                        if (matchedDishes.size < menu.dishes.size) {
+                            Text("${matchedDishes.size} tarif mevcut", color = catalogMuted, fontSize = 11.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = openMenu) {
+                                Text("Menüyü İncele →", color = catalogOrange,
+                                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
         }

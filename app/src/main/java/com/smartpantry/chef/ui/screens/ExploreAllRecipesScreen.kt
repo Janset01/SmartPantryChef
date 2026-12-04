@@ -1,6 +1,10 @@
 package com.smartpantry.chef.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.filled.Bookmark
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -60,6 +64,13 @@ fun ExploreAllRecipesScreen(
     var recipes by remember { mutableStateOf<List<Recipe>>(emptyList()) }
     var engagements by remember { mutableStateOf<Map<Int, RecipeEngagement>>(emptyMap()) }
     var query by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val toggleSaved: (Recipe) -> Unit = { recipe ->
+        val old = engagements[recipe.id] ?: RecipeEngagement(recipeId = recipe.id)
+        val next = old.copy(isFavorite = !old.isFavorite)
+        engagements = engagements + (recipe.id to next)
+        scope.launch { database.recipeEngagementDao().upsert(next) }
+    }
     LaunchedEffect(Unit) {
         recipes = DemoRecipeVisibility.visibleOnDiscover(context, database.recipeDao().getAllRecipes())
         engagements = database.recipeEngagementDao().getAll().associateBy { it.recipeId }
@@ -104,7 +115,7 @@ fun ExploreAllRecipesScreen(
         AllRecipesCatalog(
             title = title, recipes = sorted, allCategories = sorted.map { it.category },
             engagements = engagements, query = query, onQueryChange = { query = it },
-            onBack = onBack, onRecipeClick = onRecipeClick
+            onBack = onBack, onRecipeClick = onRecipeClick, onToggleSaved = toggleSaved
         )
     }
 }
@@ -134,7 +145,8 @@ internal fun AllRecipesCatalog(
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
     onRecipeClick: (Recipe) -> Unit,
-    missingRecipes: List<String> = emptyList()
+    missingRecipes: List<String> = emptyList(),
+    onToggleSaved: (Recipe) -> Unit
 ) {
     var category by rememberSaveable { mutableStateOf("Tümü") }
     var maxMinutes by rememberSaveable { mutableStateOf(0) }
@@ -252,7 +264,7 @@ internal fun AllRecipesCatalog(
                 color = catalogMuted, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
         }
         items(visible, key = { it.id }) { recipe ->
-            CatalogRecipeCard(recipe, engagements[recipe.id], onClick = { onRecipeClick(recipe) })
+            CatalogRecipeCard(recipe, engagements[recipe.id], onClick = { onRecipeClick(recipe) }, onToggleSaved = { onToggleSaved(recipe) })
         }
         if (missingRecipes.isNotEmpty()) item {
             Text("Henüz eklenmemiş tarifler: " + missingRecipes.joinToString(", "),
@@ -300,7 +312,7 @@ internal fun CatalogFilter(label: String, icon: ImageVector, active: Boolean, op
 }
 
 @Composable
-internal fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, onClick: () -> Unit) {
+internal fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, onClick: () -> Unit, onToggleSaved: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
@@ -315,6 +327,16 @@ internal fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, on
                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 } else {
                     Icon(Icons.Outlined.Restaurant, null, tint = catalogOrange, modifier = Modifier.size(32.dp))
+                }
+                val saved = engagement?.isFavorite == true
+                Box(Modifier.align(Alignment.TopEnd).size(48.dp).clickable(onClick = onToggleSaved),
+                    contentAlignment = Alignment.TopEnd) {
+                    Box(Modifier.padding(4.dp).size(27.dp).clip(CircleShape).background(Color.White),
+                        contentAlignment = Alignment.Center) {
+                        Icon(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (saved) "Kaydedilenlerden çıkar" else "Tarifi kaydet",
+                            tint = catalogOrange, modifier = Modifier.size(17.dp))
+                    }
                 }
             }
             Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {

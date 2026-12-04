@@ -122,7 +122,6 @@ fun ExploreScreen(
     var filterMenuOpen by remember { mutableStateOf(false) }
     var favoriteOnly by remember { mutableStateOf(false) }
     val exploreScroll = rememberScrollState()
-    val menusRequester = remember { BringIntoViewRequester() }
     var searchHistory by remember { mutableStateOf(SearchHistoryStore.counts(context)) }
     val hasDemo = remember(context) { context.getSharedPreferences("smartpantry_demo_v1", android.content.Context.MODE_PRIVATE).getBoolean("installed",false) }
     LaunchedEffect(search,searchOpen) {
@@ -358,7 +357,7 @@ fun ExploreScreen(
         Spacer(Modifier.height(14.dp))
         ExplorePantryBanner(onExplorePantry)
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().bringIntoViewRequester(menusRequester),
+        Row(Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically) {
             Text("▦  Özel Menü Seçenekleri", modifier = Modifier.weight(1f), fontSize = 21.sp,
                 fontWeight = FontWeight.ExtraBold, color = exploreInk)
