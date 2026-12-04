@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -346,16 +347,12 @@ fun ExploreScreen(
         if (shown.isEmpty()) {
             ExploreEmpty("Henüz bu bölümde tarif bulunmuyor.")
         } else {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                (if (showAllRecommendations) shown else shown.take(5)).forEach { recipe ->
-                    ExploreFeaturedRecommendationCard(recipe, engagements[recipe.id],
-                        onFavoriteClick = { toggleFavorite(recipe) },
-                        onClick = { onRecipeClick(recipe) })
-                }
-            }
+            ExploreRecommendationRow(
+                recipes = if (showAllRecommendations) shown else shown.take(5),
+                engagements = engagements,
+                onFavoriteClick = toggleFavorite,
+                onRecipeClick = onRecipeClick
+            )
         }
 
         Spacer(Modifier.height(14.dp))
@@ -408,14 +405,12 @@ fun ExploreScreen(
         if (popular.isEmpty()) {
             ExploreEmpty("Puanlanan tarifler burada görünecek.")
         } else {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                (if (showAllPopular) popular else popular.take(5)).forEach { recipe ->
-                    ExploreFeaturedRecommendationCard(recipe, engagements[recipe.id],
-                        onFavoriteClick = { toggleFavorite(recipe) },
-                        onClick = { onRecipeClick(recipe) })
-                }
-            }
+            ExploreRecommendationRow(
+                recipes = if (showAllPopular) popular else popular.take(5),
+                engagements = engagements,
+                onFavoriteClick = toggleFavorite,
+                onRecipeClick = onRecipeClick
+            )
         }
         Spacer(Modifier.height(30.dp))
     }
@@ -578,6 +573,32 @@ private fun ExplorePhotoCard(
     }
 }
 
+private val exploreRecommendationWidth = 285.dp
+private val exploreRecommendationHeight = 166.dp
+
+@Composable
+private fun ExploreRecommendationRow(
+    recipes: List<Recipe>,
+    engagements: Map<Int, RecipeEngagement>,
+    onFavoriteClick: (Recipe) -> Unit,
+    onRecipeClick: (Recipe) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        recipes.forEach { recipe ->
+            ExploreFeaturedRecommendationCard(
+                recipe = recipe,
+                engagement = engagements[recipe.id],
+                onFavoriteClick = { onFavoriteClick(recipe) },
+                onClick = { onRecipeClick(recipe) }
+            )
+        }
+    }
+}
+
 @Composable
 private fun ExploreFeaturedRecommendationCard(
     recipe: Recipe,
@@ -587,7 +608,7 @@ private fun ExploreFeaturedRecommendationCard(
 ) {
     // Match the HomeScreen "İlham Veren Tarifler" card dimensions and styling.
     Box(
-        Modifier.width(285.dp).height(166.dp)
+        Modifier.requiredSize(width = exploreRecommendationWidth, height = exploreRecommendationHeight)
             .clip(RoundedCornerShape(21.dp))
             .background(Color(0xFFDDAF91))
     ) {
