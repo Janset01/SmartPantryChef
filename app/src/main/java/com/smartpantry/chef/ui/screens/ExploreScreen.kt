@@ -359,58 +359,7 @@ fun ExploreScreen(
         }
 
         Spacer(Modifier.height(14.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onExplorePantry),
-            shape = RoundedCornerShape(13.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBD9)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-        ) {
-            val bannerPhoto = remember {
-                val bytes = android.util.Base64.decode(explorePantryBannerPhoto, android.util.Base64.DEFAULT)
-                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val compact = maxWidth < 340.dp
-                val minCardHeight = maxWidth / 3.2f
-                Box(Modifier.fillMaxWidth().heightIn(min = minCardHeight)) {
-                if (bannerPhoto != null) {
-                    Box(Modifier.matchParentSize()) {
-                        Image(bitmap = bannerPhoto, contentDescription = "Domates soslu makarna",
-                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.55f),
-                            contentScale = ContentScale.Crop)
-                    }
-                }
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                    0f to Color(0xFFFFEBD9), 0.45f to Color(0xFFFFEBD9),
-                    0.49f to Color(0x55FFEBD9), 0.54f to Color.Transparent,
-                    1f to Color.Transparent
-                )))
-                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(if (compact) 0.54f else 0.52f)
-                    .padding(start = 12.dp, end = 3.dp, top = 7.dp, bottom = 7.dp)) {
-                    Box(Modifier.fillMaxWidth()) {
-                        Text("Elindeki\nMalzemelerle\nLezzetli Tarifler", fontSize = if (compact) 15.sp else 17.sp,
-                            lineHeight = if (compact) 16.sp else 18.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk)
-                        Canvas(Modifier.align(Alignment.TopEnd).size(18.dp).padding(1.dp)) {
-                            val accent = Color(0xFFF56B08)
-                            val stroke = 2.5.dp.toPx()
-                            drawLine(accent, Offset(size.width * .12f, size.height * .42f), Offset(size.width * .23f, size.height * .06f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                            drawLine(accent, Offset(size.width * .43f, size.height * .48f), Offset(size.width * .78f, size.height * .17f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                            drawLine(accent, Offset(size.width * .57f, size.height * .78f), Offset(size.width * .95f, size.height * .65f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text("Kilerindekileri değerlendir, lezzetli tarifler keşfet.",
-                        fontSize = 12.sp, lineHeight = 14.sp, color = Color(0xFF241712))
-                    Spacer(Modifier.height(5.dp))
-                    Box(Modifier.clip(CircleShape)
-                        .background(Brush.verticalGradient(listOf(Color(0xFFFF9D17), Color(0xFFEF7109))))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)) {
-                        Text("Hemen Keşfet ›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                }
-                }
-            }
-        }
+        ExplorePantryBanner(onExplorePantry)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().bringIntoViewRequester(menusRequester),
             verticalAlignment = Alignment.CenterVertically) {
@@ -702,8 +651,6 @@ private fun ExploreEmpty(message: String) {
     }
 }
 
-// Offline illustration cropped from the approved pantry banner reference.
-private const val explorePantryBannerPhoto = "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"
 
 @Composable
 private fun ExploreChefMark(modifier: Modifier = Modifier) {
@@ -770,5 +717,97 @@ private fun ExploreHeaderDecoration(modifier: Modifier = Modifier) {
         leaf(.20f,-.49f,-.42f,-.51f,.32f)
         leaf(.25f,-.56f,.45f,-.42f,.31f)
         leaf(.36f,-.79f,-.06f,-.34f,.31f)
+    }
+}
+
+@Composable
+private fun ExplorePantryBanner(onClick: () -> Unit) {
+    val context = LocalContext.current
+    val photo = remember(context) {
+        runCatching {
+            context.assets.open("explore/pantry_banner.webp").use {
+                android.graphics.BitmapFactory.decodeStream(it)?.asImageBitmap()
+            }
+        }.getOrNull()
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1E0)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val narrow = maxWidth < 340.dp
+            val textFraction = if (narrow) .57f else .55f
+            Box(Modifier.fillMaxWidth().heightIn(min = maxWidth / 2.45f)) {
+                if (photo != null) {
+                    Box(Modifier.matchParentSize()) {
+                        Image(bitmap = photo, contentDescription = null,
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                                .fillMaxHeight().fillMaxWidth(.49f),
+                            contentScale = ContentScale.Crop)
+                    }
+                }
+                // Blend only the narrow seam, not the food itself.
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                    0f to Color(0xFFFFF1E0), .49f to Color(0xFFFFF1E0),
+                    .58f to Color.Transparent, 1f to Color.Transparent
+                )))
+                Canvas(Modifier.matchParentSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val bottom = Path().apply {
+                        moveTo(0f, h*.82f)
+                        cubicTo(w*.07f,h*.85f,w*.10f,h*.98f,w*.23f,h*.99f)
+                        lineTo(w*.28f,h)
+                        lineTo(0f,h)
+                        close()
+                    }
+                    drawPath(bottom,Color(0xFFFFCF95))
+                    val upper = Path().apply {
+                        moveTo(w*.48f,h*.22f)
+                        cubicTo(w*.54f,h*.15f,w*.59f,h*.23f,w*.67f,h*.07f)
+                    }
+                    drawPath(upper,Color(0xFFF5A044),style=Stroke(width=1.4.dp.toPx()))
+                }
+                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(textFraction)
+                    .padding(start=12.dp,end=7.dp,top=12.dp,bottom=12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ExploreChefMark(Modifier.size(19.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Elindeki",fontSize=17.sp,lineHeight=19.sp,
+                            fontWeight=FontWeight.ExtraBold,color=exploreInk)
+                        Spacer(Modifier.width(4.dp))
+                        Canvas(Modifier.size(14.dp)) {
+                            val c=Color(0xFFF57312)
+                            val sw=2.dp.toPx()
+                            drawLine(c,Offset(size.width*.1f,size.height*.4f),Offset(size.width*.25f,0f),sw,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(c,Offset(size.width*.4f,size.height*.55f),Offset(size.width*.8f,size.height*.15f),sw,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(c,Offset(size.width*.55f,size.height*.85f),Offset(size.width*.98f,size.height*.67f),sw,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                        }
+                    }
+                    Text("Malzemelerle\nLezzetli Tarifler",fontSize=17.sp,lineHeight=19.sp,
+                        fontWeight=FontWeight.ExtraBold,color=exploreInk)
+                    Spacer(Modifier.height(5.dp))
+                    Canvas(Modifier.fillMaxWidth(.86f).height(3.dp)) {
+                        val line=Path().apply {
+                            moveTo(0f,size.height*.75f)
+                            quadraticBezierTo(size.width*.55f,size.height*1.2f,size.width,size.height*.1f)
+                        }
+                        drawPath(line,Color(0xFFF57B13),style=Stroke(width=1.3.dp.toPx()))
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text("Kilerindekileri değerlendir, lezzetli tarifler keşfet.",
+                        fontSize=12.sp,lineHeight=14.sp,color=Color(0xFF473024))
+                    Spacer(Modifier.height(7.dp))
+                    Box(Modifier.clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color(0xFFFF9715),Color(0xFFF05A08))))
+                        .padding(horizontal=10.dp,vertical=4.dp)) {
+                        Text("Hemen Keşfet ›",fontSize=12.sp,lineHeight=15.sp,
+                            fontWeight=FontWeight.Bold,color=Color.White)
+                    }
+                }
+            }
+        }
     }
 }
