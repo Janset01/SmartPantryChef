@@ -2,8 +2,6 @@ package com.smartpantry.chef.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.filled.Bookmark
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -14,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Restaurant
@@ -148,19 +145,15 @@ internal fun AllRecipesCatalog(
     missingRecipes: List<String> = emptyList(),
     onToggleSaved: (Recipe) -> Unit
 ) {
-    var category by rememberSaveable { mutableStateOf("Tümü") }
     var maxMinutes by rememberSaveable { mutableStateOf(0) }
     var minRating by rememberSaveable { mutableStateOf(0) }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf("Varsayılan") }
-    val categories = (listOf("Tümü", "Ana Yemek", "Çorba", "Tatlı", "Kahvaltı") +
-        allCategories.filter { it.isNotBlank() }).distinctBy { it.lowercase(catalogLocale) }
-    val active = category != "Tümü" || maxMinutes > 0 || minRating > 0 || favoritesOnly || sort != "Varsayılan"
-    val visible = remember(recipes, engagements, category, maxMinutes, minRating, favoritesOnly, sort) {
+    val active = maxMinutes > 0 || minRating > 0 || favoritesOnly || sort != "Varsayılan"
+    val visible = remember(recipes, engagements, maxMinutes, minRating, favoritesOnly, sort) {
         val selected = recipes.filter { recipe ->
             val engagement = engagements[recipe.id]
-            (category == "Tümü" || recipe.category.equals(category, ignoreCase = true)) &&
-                (maxMinutes == 0 || (catalogMinutes(recipe.preparationTime) ?: Int.MAX_VALUE) <= maxMinutes) &&
+            (maxMinutes == 0 || (catalogMinutes(recipe.preparationTime) ?: Int.MAX_VALUE) <= maxMinutes) &&
                 (minRating == 0 || ((engagement?.ratingCount ?: 0) > 0 &&
                     (engagement?.averageRating ?: 0.0) >= minRating)) &&
                 (!favoritesOnly || engagement?.isFavorite == true)
@@ -224,7 +217,6 @@ internal fun AllRecipesCatalog(
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    CatalogFilter("Kategori", Icons.Outlined.GridView, category != "Tümü", categories, category) { category = it }
                     val durations = listOf("Tümü", "15 dk", "30 dk", "45 dk", "60 dk")
                     CatalogFilter("Süre", Icons.Outlined.AccessTime, maxMinutes > 0, durations,
                         if (maxMinutes == 0) "Tümü" else "$maxMinutes dk") {
@@ -241,19 +233,12 @@ internal fun AllRecipesCatalog(
                     CatalogFilter("Sırala", Icons.Outlined.SwapVert, sort != "Varsayılan",
                         listOf("Varsayılan", "En yüksek puan", "En kısa süre", "A–Z", "En yeni"), sort) { sort = it }
                 }
-                Spacer(Modifier.height(11.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    categories.forEach { option ->
-                        CatalogPill(option, null, category == option, false) { category = option }
-                    }
-                }
                 Spacer(Modifier.height(9.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("${visible.size} tarif", color = catalogMuted, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     if (active || query.isNotBlank()) TextButton(onClick = {
-                        category = "Tümü"; maxMinutes = 0; minRating = 0
+                        maxMinutes = 0; minRating = 0
                         favoritesOnly = false; sort = "Varsayılan"; onQueryChange("")
                     }) { Text("Filtreleri temizle", color = catalogOrange, fontSize = 12.sp) }
                 }
@@ -329,13 +314,13 @@ internal fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, on
                     Icon(Icons.Outlined.Restaurant, null, tint = catalogOrange, modifier = Modifier.size(32.dp))
                 }
                 val saved = engagement?.isFavorite == true
-                Box(Modifier.align(Alignment.TopEnd).size(48.dp).clickable(onClick = onToggleSaved),
+                Box(Modifier.align(Alignment.TopEnd).size(48.dp).clickable(
+                    onClickLabel = if (saved) "Kaydedilenlerden çıkar" else "Tarifi kaydet",
+                    onClick = onToggleSaved),
                     contentAlignment = Alignment.TopEnd) {
                     Box(Modifier.padding(4.dp).size(27.dp).clip(CircleShape).background(Color.White),
                         contentAlignment = Alignment.Center) {
-                        Icon(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = if (saved) "Kaydedilenlerden çıkar" else "Tarifi kaydet",
-                            tint = catalogOrange, modifier = Modifier.size(17.dp))
+                        Text(if (saved) "🍲" else "🥣", fontSize = 16.sp)
                     }
                 }
             }
