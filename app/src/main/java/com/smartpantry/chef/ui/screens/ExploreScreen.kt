@@ -121,6 +121,7 @@ fun ExploreScreen(
     var searchOpen by remember { mutableStateOf(true) }
     var filterMenuOpen by remember { mutableStateOf(false) }
     var favoriteOnly by remember { mutableStateOf(false) }
+    var savedOnly by remember { mutableStateOf(false) }
     val exploreScroll = rememberScrollState()
     var searchHistory by remember { mutableStateOf(SearchHistoryStore.counts(context)) }
     val hasDemo = remember(context) { context.getSharedPreferences("smartpantry_demo_v1", android.content.Context.MODE_PRIVATE).getBoolean("installed",false) }
@@ -142,7 +143,7 @@ fun ExploreScreen(
             it.category.contains(search, ignoreCase = true) ||
             it.ingredients.contains(search, ignoreCase = true)) &&
             (category == "Tümü" || it.category == category) &&
-            (!favoriteOnly || engagements[it.id]?.isFavorite == true)
+            (!(favoriteOnly || savedOnly) || engagements[it.id]?.isFavorite == true)
     }
     val shown = when (tab) {
         0 -> searched.sortedWith(
@@ -244,7 +245,7 @@ fun ExploreScreen(
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Tüm tarifler") },
-                                onClick = { category = "Tümü"; favoriteOnly = false; filterMenuOpen = false }
+                                onClick = { category = "Tümü"; favoriteOnly = false; savedOnly = false; filterMenuOpen = false }
                             )
                             categories.drop(1).forEach { option ->
                                 DropdownMenuItem(text = { Text(option) }, onClick = {
@@ -267,7 +268,8 @@ fun ExploreScreen(
                 Triple(Icons.Outlined.BookmarkBorder, "Kaydedilenler", 4)
             )
             quickLinks.forEach { (shortcutIcon, label, id) ->
-                val active = (id == 0 && !favoriteOnly) || (id == 3 && favoriteOnly)
+                val active = (id == 0 && !favoriteOnly && !savedOnly) ||
+                    (id == 3 && favoriteOnly) || (id == 4 && savedOnly)
                 Column(
                     modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (active) Brush.verticalGradient(listOf(Color(0xFFFF9819), Color(0xFFEF6905))) else Brush.verticalGradient(listOf(Color(0xFFFFEBDD), Color(0xFFFFEBDD))))
@@ -275,6 +277,8 @@ fun ExploreScreen(
                             when (id) {
                                 0 -> {
                                     favoriteOnly = false
+                                    savedOnly = false
+                                    showAllRecommendations = false
                                     category = "Tümü"
                                     search = ""
                                     tab = 0
@@ -282,8 +286,20 @@ fun ExploreScreen(
                                 }
                                 1 -> onSeeAll(5)
                                 2 -> onOpenReadyMenus("all")
-                                3 -> { favoriteOnly = !favoriteOnly; category = "Tümü" }
-                                4 -> onSeeAll(4)
+                                3 -> {
+                                    favoriteOnly = !favoriteOnly
+                                    savedOnly = false
+                                    showAllRecommendations = false
+                                    category = "Tümü"
+                                }
+                                4 -> {
+                                    savedOnly = !savedOnly
+                                    favoriteOnly = false
+                                    category = "Tümü"
+                                    search = ""
+                                    tab = 0
+                                    showAllRecommendations = false
+                                }
                             }
                         }.padding(horizontal = 1.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -321,7 +337,7 @@ fun ExploreScreen(
         Spacer(Modifier.height(23.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                when (tab) {
+                if (savedOnly) "Kaydedilen Tarifler" else when (tab) {
                     0 -> "Sana Özel Öneriler ✨"
                     1 -> "🔥 Trend Tarifler"
                     else -> "🌿 Yeni Tarifler"
@@ -329,13 +345,14 @@ fun ExploreScreen(
                 modifier = Modifier.weight(1f),
                 fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = exploreInk
             )
-            Text("Tümünü Gör ›", modifier = Modifier.clickable {
-                onSeeAll(tab)
-            }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = exploreGreen)
+            Text(if (savedOnly && showAllRecommendations) "Daha Az ‹" else "Tümünü Gör ›",
+                modifier = Modifier.clickable {
+                    if (savedOnly) showAllRecommendations = !showAllRecommendations else onSeeAll(tab)
+                }, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = exploreGreen)
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            when (tab) {
+            if (savedOnly) "Kaydettiğin tarifler burada." else when (tab) {
                 0 -> "Arama alışkanlıkların, favorilerin ve günlük çeşitliliğe göre önerildi."
                 1 -> "Tariflerin aldığı puanlara göre sıralandı."
                 else -> "En son eklenen tariflere göz at."
@@ -344,7 +361,7 @@ fun ExploreScreen(
         )
         Spacer(Modifier.height(15.dp))
         if (shown.isEmpty()) {
-            ExploreEmpty("Henüz bu bölümde tarif bulunmuyor.")
+            ExploreEmpty(if (savedOnly) "Henüz kaydedilmiş tarifin yok." else "Henüz bu bölümde tarif bulunmuyor.")
         } else {
             ExploreRecommendationRow(
                 recipes = if (showAllRecommendations) shown else shown.take(5),
