@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -176,73 +178,87 @@ fun ExploreScreen(
             Text("DEMO İÇERİK • Örnek puanlar ve yorumlar test amaçlıdır.",
                 fontSize = 10.sp, color = exploreGreen, modifier = Modifier.padding(top = 5.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("♨", color = Color(0xFFEC671B), fontSize = 27.sp)
-            Spacer(Modifier.width(5.dp))
-            Text("SmartPantryChef", fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold, color = exploreInk)
-        }
-        Spacer(Modifier.height(8.dp))
-        Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
-                .background(Brush.horizontalGradient(
-                    listOf(Color(0xFFFFF8F2), Color(0xFFFFE7CC), Color(0xFFFFF3E5))))
-                .padding(horizontal = 13.dp, vertical = 12.dp)
-        ) {
-            Text("🌿", modifier = Modifier.align(Alignment.TopEnd),
-                fontSize = 32.sp)
-            Column {
-                Text("Keşfet", fontSize = 27.sp,
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))) {
+            ExploreHeaderDecoration(Modifier.matchParentSize())
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExploreChefMark(Modifier.size(22.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("SmartPantryChef", fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold, color = exploreInk)
+                }
+                Spacer(Modifier.height(7.dp))
+                Text("Keşfet", fontSize = 24.sp, lineHeight = 26.sp,
                     fontWeight = FontWeight.ExtraBold, color = exploreInk)
                 Text("İlham al, yeni tarifler keşfet, sofralarını zenginleştir.",
-                    fontSize = 12.sp, color = exploreMuted, lineHeight = 16.sp,
-                    modifier = Modifier.padding(top = 3.dp, end = 28.dp))
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            OutlinedTextField(
-                value = search, onValueChange = { search = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Tarif, menü veya malzeme ara...", fontSize = 12.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true, shape = RoundedCornerShape(25.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
-                    focusedBorderColor = exploreGreen,
-                    unfocusedBorderColor = Color(0xFFE9DCD2))
-            )
-            Box {
-                Box(
-                    Modifier.size(50.dp).clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFFFFE7D3))
-                        .clickable { filterMenuOpen = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Tune, contentDescription = "Tarif filtreleri",
-                        tint = exploreGreen, modifier = Modifier.size(24.dp))
-                }
-                DropdownMenu(
-                    expanded = filterMenuOpen,
-                    onDismissRequest = { filterMenuOpen = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Tüm tarifler") },
-                        onClick = { category = "Tümü"; favoriteOnly = false; filterMenuOpen = false }
+                    fontSize = 11.sp, lineHeight = 14.sp, color = exploreInk,
+                    modifier = Modifier.fillMaxWidth(0.78f).padding(top = 1.dp))
+                Spacer(Modifier.height(7.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    BasicTextField(
+                        value = search, onValueChange = { search = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            color = exploreInk, fontSize = 12.sp, lineHeight = 16.sp),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(exploreGreen),
+                        decorationBox = { inner ->
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFFFFFCF9))
+                                    .border(1.dp, Color(0xFFE8D7C8), RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null,
+                                    tint = exploreInk, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Box(Modifier.weight(1f)) {
+                                    if (search.isEmpty()) Text("Tarif, menü veya malzeme ara...",
+                                        fontSize = 12.sp, lineHeight = 16.sp, color = exploreMuted,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    inner()
+                                }
+                            }
+                        }
                     )
-                    categories.drop(1).forEach { option ->
-                        DropdownMenuItem(text = { Text(option) }, onClick = {
-                            category = option
-                            filterMenuOpen = false
-                        })
+                    Box {
+                        Box(
+                            Modifier.size(44.dp).clickable { filterMenuOpen = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+                                .background(Color(0xFFFFF3E7))
+                                .border(1.dp, Color(0xFFF0DCC8), RoundedCornerShape(11.dp)),
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Tune, contentDescription = "Tarif filtreleri",
+                                    tint = exploreInk, modifier = Modifier.size(19.dp))
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = filterMenuOpen,
+                            onDismissRequest = { filterMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Tüm tarifler") },
+                                onClick = { category = "Tümü"; favoriteOnly = false; filterMenuOpen = false }
+                            )
+                            categories.drop(1).forEach { option ->
+                                DropdownMenuItem(text = { Text(option) }, onClick = {
+                                    category = option
+                                    filterMenuOpen = false
+                                })
+                            }
+                        }
+        
                     }
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(7.dp))
         Row(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val quickLinks = listOf(
@@ -688,3 +704,71 @@ private fun ExploreEmpty(message: String) {
 
 // Offline illustration cropped from the approved pantry banner reference.
 private const val explorePantryBannerPhoto = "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"
+
+@Composable
+private fun ExploreChefMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val outline = Path().apply {
+            moveTo(w*.26f,h*.68f)
+            cubicTo(w*.03f,h*.65f,w*.02f,h*.32f,w*.24f,h*.29f)
+            cubicTo(w*.28f,h*.03f,w*.68f,h*.03f,w*.73f,h*.29f)
+            cubicTo(w*.98f,h*.27f,w*.99f,h*.65f,w*.76f,h*.68f)
+            lineTo(w*.76f,h*.94f)
+            lineTo(w*.26f,h*.94f)
+            close()
+        }
+        drawPath(outline, Color(0xFFF37313), style = Stroke(width = 1.6.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun ExploreHeaderDecoration(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        // Soft ribbons occupy the right edge; the left text area remains cream.
+        val ribbonColors = listOf(Color(0xFFFFE8CB), Color(0xFFFFF0DC), Color(0xFFFFD8A9))
+        ribbonColors.forEachIndexed { i, color ->
+            val dy = i * h * .095f
+            val ribbon = Path().apply {
+                moveTo(w*.48f,h*.71f+dy)
+                cubicTo(w*.65f,h*.03f+dy,w*.78f,h*.32f+dy,w*.91f,h*.28f+dy)
+                cubicTo(w*.97f,h*.27f+dy,w*.99f,h*.20f+dy,w,h*.17f+dy)
+                lineTo(w,h*.31f+dy)
+                cubicTo(w*.91f,h*.49f+dy,w*.77f,h*.37f+dy,w*.67f,h*.51f+dy)
+                cubicTo(w*.59f,h*.62f+dy,w*.55f,h*.75f+dy,w*.48f,h*.71f+dy)
+                close()
+            }
+            drawPath(ribbon,color)
+        }
+        // Vector basil sprig: no emoji, network request, or low-resolution bitmap.
+        val origin = Offset(w*.88f,h*.68f)
+        val scale = minOf(w*.15f,h*.44f)
+        val tip = Offset(origin.x+scale*.37f,origin.y-scale*.88f)
+        drawLine(Color(0xFF52712E),origin,tip,strokeWidth=1.5.dp.toPx(),
+            cap=androidx.compose.ui.graphics.StrokeCap.Round)
+        fun leaf(x: Float,y: Float,dx: Float,dy: Float,bend: Float) {
+            val base=Offset(origin.x+x*scale,origin.y+y*scale)
+            val end=Offset(base.x+dx*scale,base.y+dy*scale)
+            val nx=-dy*bend*scale
+            val ny=dx*bend*scale
+            val shape=Path().apply {
+                moveTo(base.x,base.y)
+                quadraticBezierTo((base.x+end.x)*.5f+nx,(base.y+end.y)*.5f+ny,end.x,end.y)
+                quadraticBezierTo((base.x+end.x)*.5f-nx,(base.y+end.y)*.5f-ny,base.x,base.y)
+                close()
+            }
+            drawPath(shape,Brush.linearGradient(listOf(Color(0xFF8DAE42),Color(0xFF386B27)),start=base,end=end))
+            drawLine(Color(0xFFD2DE8B),base,end,strokeWidth=.65.dp.toPx())
+        }
+        leaf(.08f,-.18f,-.68f,-.23f,.35f)
+        leaf(.12f,-.30f,.64f,-.12f,.34f)
+        leaf(.20f,-.49f,-.42f,-.51f,.32f)
+        leaf(.25f,-.56f,.45f,-.42f,.31f)
+        leaf(.36f,-.79f,-.06f,-.34f,.31f)
+    }
+}
