@@ -1,5 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
+import com.smartpantry.chef.data.RecipeCategories
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -112,14 +114,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
     val recipeMediaDao =
         database.recipeMediaDao()
 
-    val categoryList = listOf(
-        "Kahvaltı",
-        "Öğle Yemeği",
-        "Akşam Yemeği",
-        "Tatlı",
-        "Fit",
-        "Atıştırmalık"
-    )
+    val categoryList = RecipeCategories.all
 
     val unitList = listOf(
         "Adet",

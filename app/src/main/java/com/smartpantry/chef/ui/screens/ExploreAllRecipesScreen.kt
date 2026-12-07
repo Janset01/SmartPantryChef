@@ -1,5 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
+import com.smartpantry.chef.data.RecipeCategories
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import kotlinx.coroutines.launch
@@ -91,7 +93,7 @@ fun ExploreAllRecipesScreen(
         recipes.filter {
             (mode != 4 || engagements[it.id]?.isFavorite == true) &&
             (query.isBlank() || it.name.contains(query, true) ||
-                it.category.contains(query, true) || it.ingredients.contains(query, true))
+                RecipeCategories.normalize(it.category).contains(query, true) || it.ingredients.contains(query, true))
         }.let { filtered ->
             when (mode) {
                 5, 4 -> filtered.sortedByDescending { it.id }
@@ -110,7 +112,7 @@ fun ExploreAllRecipesScreen(
     }
     key(mode) {
         AllRecipesCatalog(
-            title = title, recipes = sorted, allCategories = sorted.map { it.category },
+            title = title, recipes = sorted, allCategories = RecipeCategories.all,
             engagements = engagements, query = query, onQueryChange = { query = it },
             onBack = onBack, onRecipeClick = onRecipeClick, onToggleSaved = toggleSaved
         )
@@ -333,7 +335,7 @@ internal fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, on
                     .padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Restaurant, null, tint = catalogOrange, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(recipe.category, color = catalogInk, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(RecipeCategories.normalize(recipe.category), color = catalogInk, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(5.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

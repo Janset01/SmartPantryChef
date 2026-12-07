@@ -1,5 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
+import com.smartpantry.chef.data.RecipeCategories
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -79,14 +81,7 @@ fun EditRecipeScreen(
     val recipeMediaDao =
         database.recipeMediaDao()
 
-    val categoryList = listOf(
-        "Kahvaltı",
-        "Öğle Yemeği",
-        "Akşam Yemeği",
-        "Tatlı",
-        "Fit",
-        "Atıştırmalık"
-    )
+    val categoryList = RecipeCategories.all
 
     val unitList = listOf(
         "Adet",
@@ -101,7 +96,7 @@ fun EditRecipeScreen(
     }
 
     var category by remember {
-        mutableStateOf(recipe.category)
+        mutableStateOf(RecipeCategories.normalize(recipe.category))
     }
 
     var categoryExpanded by remember {

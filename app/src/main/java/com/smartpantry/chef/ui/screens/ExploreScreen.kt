@@ -1,5 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
+import com.smartpantry.chef.data.RecipeCategories
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -140,9 +142,9 @@ fun ExploreScreen(
 
     val searched = recipes.filter {
         (it.name.contains(search, ignoreCase = true) ||
-            it.category.contains(search, ignoreCase = true) ||
+            RecipeCategories.normalize(it.category).contains(search, ignoreCase = true) ||
             it.ingredients.contains(search, ignoreCase = true)) &&
-            (category == "Tümü" || it.category == category) &&
+            (category == "Tümü" || RecipeCategories.normalize(it.category) == category) &&
             (!(favoriteOnly || savedOnly) || engagements[it.id]?.isFavorite == true)
     }
     val shown = when (tab) {
@@ -164,8 +166,7 @@ fun ExploreScreen(
         engagements = engagements + (recipe.id to updated)
         scope.launch { database.recipeEngagementDao().upsert(updated) }
     }
-    val categories = listOf("Tümü", "Kahvaltı", "Öğle Yemeği", "Akşam Yemeği",
-        "Tatlı", "Çorba", "Fit", "Atıştırmalık", "Ana Yemek", "Salata", "Fırın", "Brunch")
+    val categories = RecipeCategories.filters
     fun coverFor(name: String): Recipe? = recipes.firstOrNull {
         it.name.equals(name, ignoreCase = true) && !it.imageUri.isNullOrBlank()
     }

@@ -1,5 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
+import com.smartpantry.chef.data.RecipeCategories
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.FlingBehavior
@@ -108,15 +110,14 @@ fun HomeScreen(
             searchSort = "En yeni"
         }
     }
-    val searchCategories = listOf("Tümü", "Ana Yemek", "Salata", "Tatlı", "Çorba",
-        "Fırın", "Kahvaltı", "Atıştırmalık", "Öğle Yemeği", "Brunch", "Akşam Yemeği", "Fit")
+    val searchCategories = RecipeCategories.filters
     val filteredHomeRecipes = remember(recipes, engagements, search, searchCategory, searchMaxMinutes, searchMinRating, searchSort) {
         val query = search.trim()
         val matched = recipes.filter { recipe ->
             (query.isEmpty() || recipe.name.contains(query, ignoreCase = true) ||
-                recipe.category.contains(query, ignoreCase = true) ||
+                RecipeCategories.normalize(recipe.category).contains(query, ignoreCase = true) ||
                 recipe.ingredients.contains(query, ignoreCase = true)) &&
-                (searchCategory == "Tümü" || recipe.category == searchCategory) &&
+                (searchCategory == "Tümü" || RecipeCategories.normalize(recipe.category) == searchCategory) &&
                 (searchMaxMinutes == 0 || (Regex("\\d+").find(recipe.preparationTime)?.value?.toIntOrNull()
                     ?: Int.MAX_VALUE) <= searchMaxMinutes) &&
                 (!searchMinRating || (engagements[recipe.id]?.averageRating ?: 0.0) >= 4.0)
@@ -362,12 +363,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(7.dp))
         HomeSectionTitle("▦", "Kategorilere Göz At", "Tüm Kategoriler ›") { onCategoryClick("Tümü") }
         Spacer(Modifier.height(7.dp))
-        val categoryItems = listOf(
-            "Kahvaltı" to "🥐", "Öğle Yemeği" to "🍛", "Akşam Yemeği" to "🍽️",
-            "Tatlı" to "🍰", "Çorba" to "🥣", "Fit" to "🥑",
-            "Ana Yemek" to "🍲", "Salata" to "🥗", "Fırın" to "♨️",
-            "Atıştırmalık" to "🍪", "Brunch" to "🥞"
-        )
+        val categoryItems = RecipeCategories.all.zip(listOf("🍲", "🥐", "🥗", "🥣", "🍰", "🥨", "🥑", "🍛"))
         val categoryCovers = remember {
             val bytes = android.util.Base64.decode(homeCategoryAtlas, android.util.Base64.DEFAULT)
             val atlas = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
@@ -386,7 +382,7 @@ fun HomeScreen(
         ) {
             categoryItems.forEachIndexed { index, (category, emoji) ->
                 Column(
-                    Modifier.width(60.dp).height(86.dp)
+                    Modifier.width(86.dp).height(100.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(categoryColors.getOrElse(index) { Color(0xFFFFEDE2) })
                         .clickable { onCategoryClick(category) }
@@ -394,7 +390,7 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
-                        val cover = categoryCovers.getOrNull(index)
+                        val cover = categoryCovers.getOrNull(listOf(-1, 0, -1, 4, 3, -1, 5, -1)[index])
                         if (cover != null) {
                             Image(cover, "$category görseli",
                                 Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
@@ -404,7 +400,7 @@ fun HomeScreen(
                         }
                     }
                     Spacer(Modifier.height(3.dp))
-                    Text(category, fontSize = 10.sp, maxLines = 2, lineHeight = 11.sp,
+                    Text(category, fontSize = 10.sp, maxLines = 3, lineHeight = 11.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         fontWeight = FontWeight.ExtraBold, color = homeInk,
                         overflow = TextOverflow.Ellipsis)
@@ -708,7 +704,7 @@ fun HomeScreen(
                                 Text(recipe.name, color = homeInk, fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold, maxLines = 2,
                                     overflow = TextOverflow.Ellipsis)
-                                Text(recipe.category + " · " + recipe.preparationTime,
+                                Text(RecipeCategories.normalize(recipe.category) + " · " + recipe.preparationTime,
                                     color = homeMuted, fontSize = 12.sp)
                                 Text("★ " + String.format(java.util.Locale.US, "%.1f",
                                     engagements[recipe.id]?.averageRating ?: 0.0),
