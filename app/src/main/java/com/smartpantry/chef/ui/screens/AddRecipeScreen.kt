@@ -83,7 +83,9 @@ private fun recipePressScale(source: MutableInteractionSource): Float {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddRecipeScreen() {
+private fun SingleRecipeForm(onBack: () -> Unit) {
+    var step by rememberSaveable { mutableStateOf(0) }
+    androidx.activity.compose.BackHandler { if (step > 0) step-- else onBack() }
 
     val ingredientPress = remember { MutableInteractionSource() }
     val ingredientScale = recipePressScale(ingredientPress)
@@ -283,6 +285,9 @@ fun AddRecipeScreen() {
                 Modifier.height(24.dp)
         )
 
+        Text("${step + 1}/4 · " + listOf("Tarif bilgileri", "Malzemeler", "Hazırlanışı", "Fotoğraf ve video")[step], fontWeight = FontWeight.Bold, color = recipeInk)
+        TextButton(onClick = { if (step > 0) step-- else onBack() }) { Text("Geri") }
+        if (step < 3) {
         Card(
             modifier =
                 Modifier.fillMaxWidth(),
@@ -305,6 +310,7 @@ fun AddRecipeScreen() {
                     Modifier.padding(18.dp)
             ) {
 
+                if (step == 0) {
                 // Tarif adı
 
                 OutlinedTextField(
@@ -463,6 +469,8 @@ fun AddRecipeScreen() {
                     )
                 }
 
+                }
+                if (step == 1) {
                 Spacer(
                     modifier =
                         Modifier.height(18.dp)
@@ -806,6 +814,8 @@ fun AddRecipeScreen() {
                         Modifier.height(18.dp)
                 )
 
+                }
+                if (step == 2) {
                 // Hazırlanış
 
                 OutlinedTextField(
@@ -830,9 +840,11 @@ fun AddRecipeScreen() {
                     shape =
                         RoundedCornerShape(16.dp)
                 )
+                }
             }
         }
 
+        }
         Spacer(
             modifier =
                 Modifier.height(18.dp)
@@ -840,6 +852,7 @@ fun AddRecipeScreen() {
 
         // Tarif medyası
 
+        if (step == 3) {
         Card(
             modifier =
                 Modifier.fillMaxWidth(),
@@ -1017,6 +1030,7 @@ fun AddRecipeScreen() {
             }
         }
 
+        }
         Spacer(
             modifier =
                 Modifier.height(20.dp)
@@ -1025,6 +1039,7 @@ fun AddRecipeScreen() {
         // TARİFİ KAYDET
         // ------------------------------------------------
 
+        if (step == 3) {
         Button(
             onClick = {
 
@@ -1273,6 +1288,8 @@ fun AddRecipeScreen() {
             )
         }
 
+        }
+        if (step < 3) Button(onClick = { step++ }, modifier = Modifier.fillMaxWidth()) { Text("İleri") }
         Spacer(
             modifier =
                 Modifier.height(30.dp)
@@ -1295,5 +1312,54 @@ private fun formatRecipeQuantity(
     } else {
 
         quantity.toString()
+    }
+}
+
+@Composable
+fun AddRecipeScreen() {
+    var mode by rememberSaveable { mutableStateOf(0) }
+    if (mode == 1) {
+        SingleRecipeForm { mode = 0 }
+    } else {
+        Column(Modifier.fillMaxSize().background(recipeCream).padding(20.dp)) {
+            Text("Tarif Ekle", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = recipeInk)
+            Spacer(Modifier.height(24.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RecipeEntryCard(Modifier.weight(1f), false, "Yeni tarif", "Tek bir yemek tarifi oluştur.") { mode = 1 }
+                RecipeEntryCard(Modifier.weight(1f), true, "Menü oluştur", "Birden fazla yemekle sofra hazırla.") {
+                    mode = 2
+                }
+            }
+            if (mode == 2) Text("Menü oluşturma akışı sonraki aşamada hazırlanacak.", modifier = Modifier.padding(top = 16.dp))
+        }
+    }
+}
+
+@Composable
+private fun RecipeEntryCard(modifier: Modifier, menu: Boolean, title: String, description: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = modifier.height(190.dp),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE1DDD5)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8EB))) {
+        Column(Modifier.padding(14.dp)) {
+            androidx.compose.foundation.Canvas(Modifier.width(32.dp).height(32.dp)) {
+                val c = Color(0xFFC77A39)
+                val w = size.width
+                val h = size.height
+                val p = androidx.compose.ui.graphics.Path()
+                if (menu) {
+                    p.moveTo(w*.1f,h*.08f); p.lineTo(w*.1f,h*.38f); p.quadraticBezierTo(w*.3f,h*.55f,w*.5f,h*.38f); p.lineTo(w*.5f,h*.08f)
+                    p.moveTo(w*.3f,h*.08f); p.lineTo(w*.3f,h*.92f)
+                    p.moveTo(w*.9f,h*.92f); p.lineTo(w*.9f,h*.08f); p.quadraticBezierTo(w*.6f,h*.08f,w*.65f,h*.58f); p.lineTo(w*.9f,h*.58f)
+                } else {
+                    p.moveTo(w*.5f,h*.22f); p.quadraticBezierTo(w*.25f,h*.05f,w*.06f,h*.13f); p.lineTo(w*.06f,h*.78f); p.quadraticBezierTo(w*.25f,h*.73f,w*.5f,h*.9f); p.quadraticBezierTo(w*.75f,h*.73f,w*.94f,h*.78f); p.lineTo(w*.94f,h*.13f); p.quadraticBezierTo(w*.75f,h*.05f,w*.5f,h*.22f); p.lineTo(w*.5f,h*.9f)
+                }
+                drawPath(p, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF161410))
+            Spacer(Modifier.height(8.dp))
+            Text(description, fontSize = 14.sp, color = Color(0xFF66615A))
+        }
     }
 }
