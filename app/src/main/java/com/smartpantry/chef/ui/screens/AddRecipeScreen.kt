@@ -85,6 +85,7 @@ private fun recipePressScale(source: MutableInteractionSource): Float {
 @Composable
 fun AddRecipeScreen() {
 
+    var step by rememberSaveable { mutableStateOf(0) }
     val ingredientPress = remember { MutableInteractionSource() }
     val ingredientScale = recipePressScale(ingredientPress)
     val photoPress = remember { MutableInteractionSource() }
@@ -146,7 +147,7 @@ fun AddRecipeScreen() {
     }
 
     var instructions by rememberSaveable {
-        mutableStateOf("")
+        mutableStateOf("1. ")
     }
 
     // Yeni malzeme giriş alanları
@@ -260,7 +261,7 @@ fun AddRecipeScreen() {
         )
 
         Text(
-            text = "Tarif Ekle 🍳",
+            text = listOf("Tarifini tanıyalım", "Malzemeleri ekle", "Nasıl hazırlıyoruz?", "Son dokunuş")[step],
             fontSize = 30.sp,
             fontWeight = FontWeight.ExtraBold,
             color = recipeInk
@@ -273,7 +274,7 @@ fun AddRecipeScreen() {
 
         Text(
             text =
-                "Kendi tarifini toplulukla paylaş",
+                "Aşama ${step + 1} / 4",
             fontSize = 15.sp,
             color = Color(0xFF8B776B)
         )
@@ -305,6 +306,7 @@ fun AddRecipeScreen() {
                     Modifier.padding(18.dp)
             ) {
 
+                if (step == 0) {
                 // Tarif adı
 
                 OutlinedTextField(
@@ -468,6 +470,8 @@ fun AddRecipeScreen() {
                         Modifier.height(18.dp)
                 )
 
+                }
+                if (step == 1) {
                 Text(
                     text = "🥕 Tarif Malzemeleri",
                     fontSize = 18.sp,
@@ -806,13 +810,17 @@ fun AddRecipeScreen() {
                         Modifier.height(18.dp)
                 )
 
+                }
+                if (step == 2) {
                 // Hazırlanış
 
                 OutlinedTextField(
                     value =
                         instructions,
                     onValueChange = {
-                        instructions = it
+                        instructions = it.lines().mapIndexed { index, line ->
+                            "${index + 1}. " + line.replace(Regex("^\\\\d+\\\\.\\\\s?"), "")
+                        }.joinToString("\n")
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -830,6 +838,7 @@ fun AddRecipeScreen() {
                     shape =
                         RoundedCornerShape(16.dp)
                 )
+                }
             }
         }
 
@@ -838,6 +847,7 @@ fun AddRecipeScreen() {
                 Modifier.height(18.dp)
         )
 
+        if (step == 3) {
         // Tarif medyası
 
         Card(
@@ -945,6 +955,7 @@ fun AddRecipeScreen() {
                                             ContentScale.Crop
                                     )
 
+                                    if (index != 0) TextButton(onClick = { selectedImageUris.removeAt(index); selectedImageUris.add(0, uri) }) { Text("Kapak yap") }
                                     if (index == 0) {
                                         Text(
                                             text =
@@ -1035,8 +1046,7 @@ fun AddRecipeScreen() {
                     preparationTime
                         .isBlank() ||
                     servings.isBlank() ||
-                    instructions
-                        .isBlank()
+                    instructions.lines().all { it.replace(Regex("^\\d+\\.\\s*"), "").isBlank() }
                 ) {
 
                     Toast.makeText(
@@ -1228,7 +1238,8 @@ fun AddRecipeScreen() {
                             "Kategori Seç"
                         preparationTime = ""
                         servings = ""
-                        instructions = ""
+                        instructions = "1. "
+                        step = 0
 
                         recipeIngredients.clear()
 
@@ -1273,6 +1284,11 @@ fun AddRecipeScreen() {
             )
         }
 
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (step > 0) OutlinedButton(onClick = { step-- }, modifier = Modifier.weight(1f)) { Text("Geri") }
+            if (step < 3) Button(onClick = { step++ }, modifier = Modifier.weight(1f)) { Text("Devam et") }
+        }
         Spacer(
             modifier =
                 Modifier.height(30.dp)
