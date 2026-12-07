@@ -85,6 +85,8 @@ private fun recipePressScale(source: MutableInteractionSource): Float {
 @Composable
 private fun SingleRecipeForm(onBack: () -> Unit) {
     var step by rememberSaveable { mutableStateOf(0) }
+    var equipment by rememberSaveable { mutableStateOf("") }
+    var preview by rememberSaveable { mutableStateOf(false) }
     androidx.activity.compose.BackHandler { if (step > 0) step-- else onBack() }
 
     val ingredientPress = remember { MutableInteractionSource() }
@@ -262,7 +264,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
         )
 
         Text(
-            text = "Tarif Ekle 🍳",
+            text = "Yeni tarif oluştur",
             fontSize = 30.sp,
             fontWeight = FontWeight.ExtraBold,
             color = recipeInk
@@ -275,7 +277,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
 
         Text(
             text =
-                "Kendi tarifini toplulukla paylaş",
+                listOf("Önce tarifini biraz tanıyalım.", "Malzemeleri ve miktarlarını ekle.", "Tarifinin nasıl yapıldığını sırayla anlat.", "Tarifine son dokunuş")[step],
             fontSize = 15.sp,
             color = Color(0xFF8B776B)
         )
@@ -285,8 +287,20 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                 Modifier.height(24.dp)
         )
 
-        Text("${step + 1}/4 · " + listOf("Tarif bilgileri", "Malzemeler", "Hazırlanışı", "Fotoğraf ve video")[step], fontWeight = FontWeight.Bold, color = recipeInk)
-        TextButton(onClick = { if (step > 0) step-- else onBack() }) { Text("Geri") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Yeni tarif", fontWeight = FontWeight.Bold, color = recipeInk)
+            Text("${step + 1}/4", color = recipeInk)
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Tarif bilgileri", "Malzemeler", "Hazırlanış", "Son dokunuş").forEachIndexed { index, label ->
+                Column(Modifier.weight(1f)) {
+                    Spacer(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)).background(if (index <= step) recipeOrange else Color(0xFFE5D8CB)))
+                    Text(label, fontSize = 10.sp, color = if (index == step) recipeOrange else recipeInk)
+                }
+            }
+        }
+        Text(listOf("Ne pişiriyoruz?", "Neler kullanacağız?", "Hazırlanış", "Tarifine son dokunuş")[step], fontSize = 20.sp, fontWeight = FontWeight.Bold, color = recipeInk)
+        Spacer(Modifier.height(12.dp))
         if (step < 3) {
         Card(
             modifier =
@@ -469,6 +483,22 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                     )
                 }
 
+                }
+                if (step == 0) {
+                    Text("Hangi ekipmanlar gerekli? (İsteğe bağlı)", color = recipeInk, fontSize = 14.sp)
+                    listOf(listOf("Fırın", "Tencere", "Ocak"), listOf("Tava", "Airfryer", "Blender")).forEach { group ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            group.forEach { item ->
+                                val selected = item in equipment.split("|")
+                                Card(onClick = { equipment = if (selected) equipment.split("|").filter { it != item }.joinToString("|") else (equipment.split("|").filter { it.isNotBlank() } + item).joinToString("|") }, modifier = Modifier.weight(1f), border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) recipeOrange else Color(0xFFE5D8CB)), colors = CardDefaults.cardColors(containerColor = if (selected) recipePeach else Color.White)) {
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                        Text(if (selected) "✓" else "◇", color = recipeOrange)
+                                        Text(item, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 if (step == 1) {
                 Spacer(
@@ -822,11 +852,11 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                     value =
                         instructions,
                     onValueChange = {
-                        instructions = it
+                        instructions = if (it.endsWith("\n") && it.length > instructions.length) it + (it.count { ch -> ch == '\n' } + 1) + ". " else it
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp),
+                        .height(250.dp),
                     label = {
                         Text("Hazırlanışı")
                     },
@@ -897,99 +927,26 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                         Modifier.height(12.dp)
                 )
 
-                OutlinedButton(
-                    onClick = {
-                        imagePickerLauncher.launch(
-                            arrayOf("image/*")
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                        .height(48.dp)
-                        .graphicsLayer { scaleX = photoScale; scaleY = photoScale },
-                    interactionSource = photoPress,
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(
-                        "Fotoğraf Seç (${selectedImageUris.size}/10)"
-                    )
-                }
-
-                if (
-                    selectedImageUris
-                        .isNotEmpty()
-                ) {
-
-                    Spacer(
-                        modifier =
-                            Modifier.height(12.dp)
-                    )
-
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(
-                                    rememberScrollState()
-                                ),
-                        horizontalArrangement =
-                            Arrangement.spacedBy(
-                                10.dp
-                            )
-                    ) {
-
-                        selectedImageUris
-                            .forEachIndexed {
-                                    index,
-                                    uri ->
-
-                                Column {
-
-                                    Image(
-                                        painter =
-                                            rememberAsyncImagePainter(
-                                                uri
-                                            ),
-                                        contentDescription =
-                                            "Tarif fotoğrafı ${index + 1}",
-                                        modifier = Modifier
-                                            .width(150.dp)
-                                            .height(120.dp),
-                                        contentScale =
-                                            ContentScale.Crop
-                                    )
-
-                                    if (index == 0) {
-                                        Text(
-                                            text =
-                                                "Kapak fotoğrafı",
-                                            fontSize = 12.sp,
-                                            color =
-                                                Color(0xFF8B776B)
-                                        )
+                repeat(maxOf(2, (selectedImageUris.size + 2) / 3)) { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(3) { col ->
+                            val index = row * 3 + col
+                            Card(onClick = { imagePickerLauncher.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f).height(108.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDCC8B5)), colors = CardDefaults.cardColors(containerColor = recipeCream)) {
+                                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                    if (index < selectedImageUris.size) {
+                                        Image(rememberAsyncImagePainter(selectedImageUris[index]), "Tarif fotoğrafı", Modifier.fillMaxWidth().height(82.dp), contentScale = ContentScale.Crop)
+                                        if (index == 0) Text("Kapak fotoğrafı", fontSize = 10.sp, color = recipeOrange)
+                                    } else {
+                                        Text("+", color = recipeOrange, fontSize = 24.sp)
+                                        Text("${index + 1}. fotoğraf", fontSize = 10.sp)
                                     }
                                 }
                             }
-                    }
-
-                    TextButton(
-                        onClick = {
-                            selectedImageUris
-                                .clear()
-                        },
-                        modifier =
-                            Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            "Fotoğrafları Temizle"
-                        )
+                        }
                     }
                 }
-
-                Spacer(
-                    modifier =
-                        Modifier.height(10.dp)
-                )
-
+                TextButton(onClick = { imagePickerLauncher.launch(arrayOf("image/*")) }) { Text("+ Daha fazla ekle") }
+                TextButton(onClick = { selectedImageUris.clear() }) { Text("Fotoğrafları temizle") }
                 OutlinedButton(
                     onClick = {
                         videoPickerLauncher.launch(
@@ -1040,6 +997,8 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
         // ------------------------------------------------
 
         if (step == 3) {
+        OutlinedButton(onClick = { preview = true }, modifier = Modifier.fillMaxWidth()) { Text("Tarif önizlemesi") }
+        if (preview) androidx.compose.material3.AlertDialog(onDismissRequest = { preview = false }, title = { Text(recipeName) }, text = { Text("$category · $preparationTime dk · $servings kişilik\n\n$instructions") }, confirmButton = { TextButton(onClick = { preview = false }) { Text("Kapat") } })
         Button(
             onClick = {
 
@@ -1280,7 +1239,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
         ) {
 
             Text(
-                text = "Tarifi Paylaş",
+                text = "Tarifi kaydet",
                 fontSize = 16.sp,
                 fontWeight =
                     FontWeight.Bold,
@@ -1289,7 +1248,10 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
         }
 
         }
-        if (step < 3) Button(onClick = { step++ }, modifier = Modifier.fillMaxWidth()) { Text("İleri") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            OutlinedButton(onClick = { if (step > 0) step-- else onBack() }) { Text("Geri") }
+            if (step < 3) Button(onClick = { step++ }, colors = ButtonDefaults.buttonColors(containerColor = recipeOrange)) { Text("Devam et →") }
+        }
         Spacer(
             modifier =
                 Modifier.height(30.dp)
@@ -1321,7 +1283,7 @@ fun AddRecipeScreen() {
     if (mode == 1) {
         SingleRecipeForm { mode = 0 }
     } else {
-        Column(Modifier.fillMaxSize().background(recipeCream).padding(20.dp)) {
+        Column(Modifier.fillMaxSize().background(recipeCream).padding(20.dp), verticalArrangement = Arrangement.Center) {
             Text("Tarif Ekle", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = recipeInk)
             Spacer(Modifier.height(24.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
