@@ -189,9 +189,7 @@ fun AddRecipeScreen() {
         ) { uris ->
 
             val limitedUris =
-                uris.take(
-                    RecipeMedia.MAX_IMAGES
-                )
+                (selectedImageUris + uris).distinct().take(RecipeMedia.MAX_IMAGES)
 
             limitedUris.forEach { uri ->
                 try {
@@ -819,7 +817,7 @@ fun AddRecipeScreen() {
                         instructions,
                     onValueChange = {
                         instructions = it.lines().mapIndexed { index, line ->
-                            "${index + 1}. " + line.replace(Regex("^\\\\d+\\\\.\\\\s?"), "")
+                            "${index + 1}. " + line.replace(Regex("^\\d+\\.\\s?"), "")
                         }.joinToString("\n")
                     },
                     modifier = Modifier
@@ -911,6 +909,24 @@ fun AddRecipeScreen() {
                     )
                 }
 
+                repeat(2) { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(3) { col ->
+                            val index = row * 3 + col
+                            val uri = selectedImageUris.getOrNull(index)
+                            Card(modifier = Modifier.weight(1f).height(105.dp), onClick = {
+                                if (uri == null) imagePickerLauncher.launch(arrayOf("image/*"))
+                                else { selectedImageUris.removeAt(index); selectedImageUris.add(0, uri) }
+                            }) {
+                                if (uri != null) {
+                                    Image(painter = rememberAsyncImagePainter(uri), contentDescription = "Fotoğraf ${index + 1}", modifier = Modifier.fillMaxWidth().height(72.dp), contentScale = ContentScale.Crop)
+                                    Text(if (index == 0) "Kapak" else "Kapak yap", fontSize = 11.sp)
+                                } else Text("+ Fotoğraf", modifier = Modifier.padding(10.dp), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (
                     selectedImageUris
                         .isNotEmpty()
@@ -956,6 +972,7 @@ fun AddRecipeScreen() {
                                     )
 
                                     if (index != 0) TextButton(onClick = { selectedImageUris.removeAt(index); selectedImageUris.add(0, uri) }) { Text("Kapak yap") }
+                                    TextButton(onClick = { selectedImageUris.remove(uri) }) { Text("Sil") }
                                     if (index == 0) {
                                         Text(
                                             text =
