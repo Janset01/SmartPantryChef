@@ -1,5 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
+
 import com.smartpantry.chef.data.RecipeCategories
 
 import android.content.Intent
@@ -83,13 +85,7 @@ fun EditRecipeScreen(
 
     val categoryList = RecipeCategories.all
 
-    val unitList = listOf(
-        "Adet",
-        "Gram",
-        "Kilogram",
-        "Mililitre",
-        "Litre"
-    )
+    val unitList = recipeUnits
 
     var recipeName by remember {
         mutableStateOf(recipe.name)
@@ -127,6 +123,7 @@ fun EditRecipeScreen(
         mutableStateOf("")
     }
 
+    var ingredientGroup by rememberSaveable { mutableStateOf("") }
     var ingredientQuantity by remember {
         mutableStateOf("")
     }
@@ -251,7 +248,8 @@ fun EditRecipeScreen(
                 RecipeIngredientInput(
                     name = it.name,
                     quantity = it.quantity,
-                    unit = it.unit
+                    unit = it.unit,
+                    groupName = it.groupName
                 )
             }
         )
@@ -533,6 +531,8 @@ fun EditRecipeScreen(
                         Modifier.height(14.dp)
                 )
 
+                OutlinedTextField(value = ingredientGroup, onValueChange = { ingredientGroup = it }, label = { Text("Malzeme grubu (isteğe bağlı)") }, placeholder = { Text("Örn. Muhallebisi için") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                TextButton(onClick = { ingredientGroup = "" }) { Text("Grupsuz malzeme ekle") }
                 OutlinedTextField(
                     value =
                         ingredientName,
@@ -576,7 +576,7 @@ fun EditRecipeScreen(
                                 value.filter {
                                     it.isDigit() ||
                                             it == ',' ||
-                                            it == '.'
+                                            it == '.' || it == '/'
                                 }
                         },
                         modifier =
@@ -664,13 +664,7 @@ fun EditRecipeScreen(
                 Button(
                     onClick = {
 
-                        val quantityValue =
-                            ingredientQuantity
-                                .replace(
-                                    ",",
-                                    "."
-                                )
-                                .toDoubleOrNull()
+                        val quantityValue = if (ingredientUnit in listOf("Aldığı kadar", "İsteğe göre")) 1.0 else parseRecipeAmount(ingredientQuantity)
 
                         if (
                             ingredientName
@@ -704,8 +698,8 @@ fun EditRecipeScreen(
                                     ingredientName.trim(),
                                 quantity =
                                     quantityValue,
-                                unit =
-                                    ingredientUnit
+                                unit = ingredientUnit,
+                                groupName = ingredientGroup.trim()
                             )
 
                         val mergedIngredients =
@@ -820,7 +814,7 @@ fun EditRecipeScreen(
                                     Text(
                                         text =
                                             "${ingredient.name} • " +
-                                                    "${formatEditRecipeQuantity(ingredient.quantity)} " +
+                                                    (if (ingredient.groupName.isBlank()) "" else "${ingredient.groupName}: ") + "${ingredient.quantity} " +
                                                     ingredient.unit,
                                         modifier =
                                             Modifier
@@ -1188,17 +1182,8 @@ fun EditRecipeScreen(
                     return@Button
                 }
 
-                val ingredientsText =
-                    recipeIngredients
-                        .joinToString(
-                            separator = "\n"
-                        ) {
-                                ingredient ->
+                val ingredientsText = groupedIngredientText(recipeIngredients)
 
-                            "${formatEditRecipeQuantity(ingredient.quantity)} " +
-                                    "${ingredient.unit} " +
-                                    ingredient.name
-                        }
 
                 val updatedRecipe =
                     recipe.copy(
@@ -1246,8 +1231,8 @@ fun EditRecipeScreen(
                                                 ingredient.name,
                                             quantity =
                                                 ingredient.quantity,
-                                            unit =
-                                                ingredient.unit
+                                            unit = ingredient.unit,
+                                            groupName = ingredient.groupName
                                         )
                                     }
 

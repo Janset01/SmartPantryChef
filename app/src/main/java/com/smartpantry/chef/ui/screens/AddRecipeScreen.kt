@@ -116,13 +116,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
 
     val categoryList = RecipeCategories.all
 
-    val unitList = listOf(
-        "Adet",
-        "Gram",
-        "Kilogram",
-        "Mililitre",
-        "Litre"
-    )
+    val unitList = recipeUnits
 
     var recipeName by rememberSaveable {
         mutableStateOf("")
@@ -154,6 +148,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
         mutableStateOf("")
     }
 
+    var ingredientGroup by rememberSaveable { mutableStateOf("") }
     var ingredientQuantity by remember {
         mutableStateOf("")
     }
@@ -517,6 +512,8 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
 
                 // Malzeme adı
 
+                OutlinedTextField(value = ingredientGroup, onValueChange = { ingredientGroup = it }, label = { Text("Malzeme grubu (isteğe bağlı)") }, placeholder = { Text("Örn. Muhallebisi için") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                TextButton(onClick = { ingredientGroup = "" }) { Text("Grupsuz malzeme ekle") }
                 OutlinedTextField(
                     value =
                         ingredientName,
@@ -563,7 +560,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
 
                                     it.isDigit() ||
                                             it == ',' ||
-                                            it == '.'
+                                            it == '.' || it == '/'
                                 }
                         },
                         modifier =
@@ -654,13 +651,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                 Button(
                     onClick = {
 
-                        val quantityValue =
-                            ingredientQuantity
-                                .replace(
-                                    ",",
-                                    "."
-                                )
-                                .toDoubleOrNull()
+                        val quantityValue = if (ingredientUnit in listOf("Aldığı kadar", "İsteğe göre")) 1.0 else parseRecipeAmount(ingredientQuantity)
 
                         if (
                             ingredientName
@@ -696,8 +687,8 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                                     ingredientName.trim(),
                                 quantity =
                                     quantityValue,
-                                unit =
-                                    ingredientUnit
+                                unit = ingredientUnit,
+                                groupName = ingredientGroup.trim()
                             )
 
                         val mergedIngredients =
@@ -806,7 +797,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                                     Text(
                                         text =
                                             "${ingredient.name} • " +
-                                                    "${formatRecipeQuantity(ingredient.quantity)} " +
+                                                    (if (ingredient.groupName.isBlank()) "" else "${ingredient.groupName}: ") + "${ingredient.quantity} " +
                                                     ingredient.unit,
                                         modifier =
                                             Modifier
@@ -1067,17 +1058,8 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                     return@Button
                 }
 
-                val ingredientsText =
-                    recipeIngredients
-                        .joinToString(
-                            separator = "\n"
-                        ) {
-                                ingredient ->
+                val ingredientsText = groupedIngredientText(recipeIngredients)
 
-                            "${formatRecipeQuantity(ingredient.quantity)} " +
-                                    "${ingredient.unit} " +
-                                    ingredient.name
-                        }
 
                 val recipe =
                     Recipe(
@@ -1124,8 +1106,8 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                                                 ingredient.name,
                                             quantity =
                                                 ingredient.quantity,
-                                            unit =
-                                                ingredient.unit
+                                            unit = ingredient.unit,
+                                            groupName = ingredient.groupName
                                         )
                                     }
 
