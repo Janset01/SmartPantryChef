@@ -85,7 +85,7 @@ private fun recipePressScale(source: MutableInteractionSource): Float {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SingleRecipeForm(onBack: () -> Unit) {
+private fun SingleRecipeForm(onSaved: ((Int) -> Unit)? = null, onBack: () -> Unit) {
     var step by rememberSaveable { mutableStateOf(0) }
     var equipment by rememberSaveable { mutableStateOf("") }
     var preview by rememberSaveable { mutableStateOf(false) }
@@ -869,6 +869,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
         // Tarif medyası
 
         if (step == 3) {
+        Text("Lütfen tariflerinizde yaptığınız yemeklerin fotoğraflarını kullanınız.", color = recipeInk, fontSize = 13.sp)
         Card(
             modifier =
                 Modifier.fillMaxWidth(),
@@ -1084,7 +1085,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                 scope.launch {
 
                     try {
-                        database.withTransaction {
+                        val savedRecipeId = database.withTransaction {
 
                             // Tarif ve malzemeleri tek işlemde kaydet.
                             // Malzeme kaydı başarısız olursa yarım tarif kalmaz.
@@ -1165,6 +1166,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
                                         databaseMedia
                                     )
                             }
+                            recipeId.toInt()
                         }
 
                         Toast.makeText(
@@ -1189,6 +1191,7 @@ private fun SingleRecipeForm(onBack: () -> Unit) {
 
                         selectedImageUris.clear()
                         selectedVideoUri = null
+                        onSaved?.invoke(savedRecipeId)
 
                     } catch (_: Exception) {
 
@@ -1259,6 +1262,8 @@ fun AddRecipeScreen() {
     var mode by rememberSaveable { mutableStateOf(0) }
     if (mode == 1) {
         SingleRecipeForm { mode = 0 }
+    } else if (mode == 2) {
+        MenuCreationForm { mode = 0 }
     } else {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(recipeCream)) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -1336,4 +1341,111 @@ private fun RecipeEntryCard(modifier: Modifier, menu: Boolean, title: String, de
             Text(description, fontSize = 14.sp, color = Color(0xFF66615A))
         }
     }
+}
+
+private data class MenuDishDraft(val role: String, val recipe: Recipe, val photo: String? = recipe.imageUri)
+
+@Composable
+private fun MenuCreationForm(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val dao = remember { AppDatabase.getDatabase(context).recipeDao() }
+    val scope = rememberCoroutineScope()
+    val roles = listOf("Çorba", "Ana yemek", "Yardımcı yemek", "Salata", "Meze", "Tatlı", "İçecek")
+    var name by rememberSaveable { mutableStateOf("") }
+    var type by rememberSaveable { mutableStateOf("Misafir menüsü") }
+    var people by rememberSaveable { mutableStateOf("6") }
+    var cover by rememberSaveable { mutableStateOf<String?>(null) }
+    var typeOpen by remember { mutableStateOf(false) }
+    var role by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    var photoIndex by remember { mutableStateOf(-1) }
+    var recipes by remember { mutableStateOf(emptyList<Recipe>()) }
+    val dishes = remember { mutableStateListOf<MenuDishDraft>() }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            if (photoIndex == -1) cover = uri.toString()
+            else if (photoIndex in dishes.indices) dishes[photoIndex] = dishes[photoIndex].copy(photo = uri.toString())
+        }
+    }
+    androidx.activity.compose.BackHandler { if (creating) creating = false else onBack() }
+    if (creating) {
+        SingleRecipeForm(onSaved = { id ->
+            scope.launch {
+                dao.getAllRecipes().firstOrNull { it.id == id }?.let { dishes.add(MenuDishDraft(role ?: "Ana yemek", it)) }
+                creating = false
+                role = null
+            }
+        }, onBack = { creating = false })
+        return
+    }
+    Column(Modifier.fillMaxSize().background(recipeCream).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TextButton(onClick = onBack) { Text("← Geri") }
+        Text("Yeni menü oluştur", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = recipeInk)
+        Card(onClick = { photoIndex = -1; picker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth().height(140.dp), colors = CardDefaults.cardColors(containerColor = recipePeach)) {
+            if (cover != null) Image(rememberAsyncImagePainter(cover), "Menü kapak fotoğrafı", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else if (dishes.any { it.photo != null }) {
+                Row(Modifier.fillMaxSize()) {
+                    dishes.filter { it.photo != null }.take(3).forEach { dish -> Image(rememberAsyncImagePainter(dish.photo), dish.recipe.name, Modifier.weight(1f).fillMaxSize(), contentScale = ContentScale.Crop) }
+                }
+            } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                Text("+", color = recipeOrange, fontSize = 30.sp)
+                Text("Menü kapak fotoğrafı seç", color = recipeInk)
+            }
+        }
+        Text("Lütfen tariflerinizde yaptığınız yemeklerin fotoğraflarını kullanınız.", color = recipeInk, fontSize = 13.sp, modifier = Modifier.background(recipePeach, RoundedCornerShape(10.dp)).padding(12.dp))
+        OutlinedTextField(name, { name = it }, label = { Text("Menü adı") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { typeOpen = true }, modifier = Modifier.fillMaxWidth()) { Text(type) }
+                androidx.compose.material3.DropdownMenu(expanded = typeOpen, onDismissRequest = { typeOpen = false }) {
+                    listOf("Misafir menüsü", "Günlük menü", "Kahvaltı menüsü", "Özel gün menüsü").forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = { type = option; typeOpen = false })
+                    }
+                }
+            }
+            OutlinedTextField(people, { people = it.filter(Char::isDigit) }, label = { Text("Kaç kişilik?") }, modifier = Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
+        roles.forEach { item ->
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(item, color = recipeInk, fontSize = 13.sp)
+                    dishes.forEachIndexed { index, dish ->
+                        if (dish.role == item) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Card(onClick = { photoIndex = index; picker.launch(arrayOf("image/*")) }, modifier = Modifier.width(76.dp).height(76.dp), colors = CardDefaults.cardColors(containerColor = recipePeach)) {
+                                if (dish.photo != null) Image(rememberAsyncImagePainter(dish.photo), "Fotoğraf değiştir", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                else Text("+ Fotoğraf seç", modifier = Modifier.padding(8.dp), fontSize = 12.sp)
+                            }
+                            Text(dish.recipe.name, Modifier.weight(1f).padding(8.dp), fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { dishes.removeAt(index) }) { Text("Sil") }
+                        }
+                    }
+                    TextButton(onClick = { role = item }) { Text("+ Tarif seç veya yeni oluştur", color = recipeOrange) }
+                }
+            }
+        }
+        Button(onClick = {
+            val json = org.json.JSONObject().put("name", name.trim()).put("type", type).put("people", people.toInt()).put("cover", cover ?: org.json.JSONObject.NULL)
+            val rows = org.json.JSONArray()
+            dishes.forEach { dish -> rows.put(org.json.JSONObject().put("role", dish.role).put("recipeId", dish.recipe.id).put("name", dish.recipe.name).put("photo", dish.photo ?: org.json.JSONObject.NULL)) }
+            json.put("dishes", rows)
+            val prefs = context.getSharedPreferences("user_created_menus", android.content.Context.MODE_PRIVATE)
+            val ok = prefs.edit().putString(java.util.UUID.randomUUID().toString(), json.toString()).commit()
+            Toast.makeText(context, if (ok) "Menü kaydedildi" else "Menü kaydedilemedi", Toast.LENGTH_SHORT).show()
+            if (ok) onBack()
+        }, enabled = name.isNotBlank() && (people.toIntOrNull() ?: 0) > 0 && dishes.isNotEmpty(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDD904C))) { Text("Menüyü kaydet") }
+    }
+    if (role != null && !picking) androidx.compose.material3.AlertDialog(onDismissRequest = { role = null }, title = { Text("Menüye yemek ekle") }, text = {
+        Column {
+            TextButton(onClick = { scope.launch { recipes = dao.getAllRecipes(); picking = true } }) { Text("Mevcut tariflerden seç") }
+            TextButton(onClick = { creating = true }) { Text("Yeni tarif oluştur") }
+        }
+    }, confirmButton = { TextButton(onClick = { role = null }) { Text("Kapat") } })
+    if (picking) androidx.compose.material3.AlertDialog(onDismissRequest = { picking = false; role = null }, title = { Text("Tarif seç") }, text = {
+        Column(Modifier.height(300.dp).verticalScroll(rememberScrollState())) {
+            if (recipes.isEmpty()) Text("Henüz kayıtlı tarif yok.")
+            recipes.forEach { recipe -> TextButton(onClick = { dishes.add(MenuDishDraft(role ?: "Ana yemek", recipe)); picking = false; role = null }) { Text(recipe.name) } }
+        }
+    }, confirmButton = { TextButton(onClick = { picking = false; role = null }) { Text("Kapat") } })
 }
