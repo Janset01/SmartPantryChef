@@ -1260,16 +1260,51 @@ fun AddRecipeScreen() {
     if (mode == 1) {
         SingleRecipeForm { mode = 0 }
     } else {
-        Column(Modifier.fillMaxSize().background(recipeCream).padding(20.dp), verticalArrangement = Arrangement.Center) {
-            Text("Tarif Ekle", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = recipeInk)
-            Spacer(Modifier.height(24.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RecipeEntryCard(Modifier.weight(1f), false, "Yeni tarif", "Tek bir yemek tarifi oluştur.") { mode = 1 }
-                RecipeEntryCard(Modifier.weight(1f), true, "Menü oluştur", "Birden fazla yemekle sofra hazırla.") {
-                    mode = 2
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(recipeCream)) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width, size.height * .32f)
+                    quadraticBezierTo(size.width * .5f, size.height * .43f, 0f, size.height * .32f)
+                    close()
                 }
+                drawPath(p, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF2CDA7), Color(0xFFFCF5ED)), endY = size.height * .43f))
             }
-            if (mode == 2) Text("Menü oluşturma akışı sonraki aşamada hazırlanacak.", modifier = Modifier.padding(top = 16.dp))
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+            ) {
+                Spacer(Modifier.height(24.dp))
+                androidx.compose.foundation.Canvas(Modifier.width(76.dp).height(76.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w*.26f,h*.61f)
+                        cubicTo(w*.02f,h*.55f,w*.02f,h*.25f,w*.25f,h*.24f)
+                        cubicTo(w*.29f,h*.02f,w*.69f,h*.02f,w*.75f,h*.24f)
+                        cubicTo(w*.98f,h*.25f,w*.98f,h*.55f,w*.74f,h*.61f)
+                        lineTo(w*.74f,h*.85f)
+                        lineTo(w*.26f,h*.85f)
+                        close()
+                        moveTo(w*.26f,h*.72f)
+                        lineTo(w*.74f,h*.72f)
+                    }
+                    drawPath(p, Color(0xFFAD6C3B), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Mutfağında iz bırak.", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = recipeInk, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(64.dp))
+                Text("Tarif Ekle", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = recipeInk)
+                Spacer(Modifier.height(24.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RecipeEntryCard(Modifier.weight(1f), false, "Yeni tarif", "Tek bir yemek tarifi oluştur.") { mode = 1 }
+                    RecipeEntryCard(Modifier.weight(1f), true, "Menü oluştur", "Birden fazla yemekle sofra hazırla.") { mode = 2 }
+                }
+                if (mode == 2) Text("Menü oluşturma akışı sonraki aşamada hazırlanacak.", modifier = Modifier.padding(top = 16.dp))
+                Spacer(Modifier.height(48.dp))
+                Text("Her tarif bir hikâye.", fontSize = 15.sp, color = Color(0xFF946B50), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+            }
         }
     }
 }
