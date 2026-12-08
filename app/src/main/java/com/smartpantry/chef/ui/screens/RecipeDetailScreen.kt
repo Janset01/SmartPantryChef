@@ -62,6 +62,7 @@ import com.smartpantry.chef.data.RecipeMatch
 import com.smartpantry.chef.data.RecipeMedia
 import com.smartpantry.chef.data.RecipeMatcher
 import com.smartpantry.chef.data.ShoppingItem
+import androidx.room.withTransaction
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -127,6 +128,9 @@ fun RecipeDetailScreen(
         mutableStateOf(0)
     }
 
+    var shoppingAdded by remember(recipe.id) { mutableStateOf(false) }
+    var shoppingAdding by remember(recipe.id) { mutableStateOf(false) }
+    var shoppingError by remember(recipe.id) { mutableStateOf(false) }
     var shoppingMessage by remember {
         mutableStateOf<String?>(null)
     }
@@ -744,8 +748,16 @@ fun RecipeDetailScreen(
             recipeMatch = recipeMatch,
             structuredIngredients = structuredIngredients,
             isLoading = pantryCheckLoading,
+            shoppingAdded = shoppingAdded,
+            shoppingAdding = shoppingAdding,
+            shoppingError = shoppingError,
             onAddMissingToShoppingList = {
+                if (!shoppingAdded && !shoppingAdding) {
+                shoppingAdding = true
+                shoppingError = false
                 scope.launch {
+                    try {
+                    database.withTransaction {
                     addMissingIngredientsToShoppingList(
                         missingItems = recipeMatch
                             ?.missingIngredients
@@ -771,8 +783,18 @@ fun RecipeDetailScreen(
                         }
                     )
 
+                    }
+                    shoppingAdded = true
                     shoppingMessage =
                         "✅ Eksik malzemeler alışveriş listene eklendi."
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        shoppingError = true
+                    } finally {
+                        shoppingAdding = false
+                    }
+                }
                 }
             }
         )
@@ -883,6 +905,9 @@ private fun PantryCompatibilitySection(
     recipeMatch: RecipeMatch?,
     structuredIngredients: List<RecipeIngredient>,
     isLoading: Boolean,
+    shoppingAdded: Boolean,
+    shoppingAdding: Boolean,
+    shoppingError: Boolean,
     onAddMissingToShoppingList: () -> Unit
 ) {
     Card(
@@ -1048,13 +1073,16 @@ private fun PantryCompatibilitySection(
 
                         Button(
                             onClick = onAddMissingToShoppingList,
+                            enabled = !shoppingAdded && !shoppingAdding,
+                            colors = ButtonDefaults.buttonColors(disabledContainerColor = if (shoppingAdded) Color(0xFF38834F) else Color(0xFF777777), disabledContentColor = Color.White),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "🛒 Alışveriş Listeme Ekle",
+                                text = when { shoppingAdded -> "✓ EKLENMİŞTİR"; shoppingAdding -> "Ekleniyor…"; else -> "🛒 Alışveriş Listeme Ekle" },
                                 fontSize = 15.sp
                             )
                         }
+                        if (shoppingError) Text("Eklenemedi. Tekrar deneyin.", color = Color(0xFFB3261E), fontSize = 13.sp)
                     }
                 }
             }
@@ -1120,8 +1148,7 @@ private suspend fun addMissingIngredientsToShoppingList(
                 !existing.isPurchased &&
                         normalizeIngredientName(existing.name) ==
                         normalizeIngredientName(missing.name) &&
-                        ingredientUnitType(existing.unit) ==
-                        ingredientUnitType(missing.unit)
+                        (if (ingredientUnitType(missing.unit) == "UNKNOWN") existing.unit.equals(missing.unit, ignoreCase = true) else ingredientUnitType(existing.unit) == ingredientUnitType(missing.unit))
             }
 
         if (existingIndex >= 0) {
@@ -1131,7 +1158,11 @@ private suspend fun addMissingIngredientsToShoppingList(
             val missingBase =
                 convertQuantityToBase(missing.quantity, missing.unit)
 
-            if (existingBase != null && missingBase != null) {
+            if (existingBase == null || missingBase == null) {
+                val updated = existing.copy(quantity = existing.quantity + missing.quantity)
+                updateShoppingItem(updated)
+                workingItems[existingIndex] = updated
+            } else {
                 val combinedQuantity =
                     convertBaseToUnit(
                         existingBase + missingBase,
