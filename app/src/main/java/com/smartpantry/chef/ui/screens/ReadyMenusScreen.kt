@@ -39,7 +39,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 private val readyLocale = Locale.forLanguageTag("tr-TR")
-private val permanentMenuIds = listOf("misafir", "dogum", "cay", "gun")
+private val permanentMenuIds = listOf("misafir", "dogum", "cay", "gun", "kahvalti", "aksam")
 
 @Composable
 fun ReadyMenusScreen(
