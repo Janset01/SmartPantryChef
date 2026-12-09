@@ -47,7 +47,8 @@ fun ReadyMenusScreen(
     initialCollectionId: String,
     onBack: () -> Unit,
     onRecipeClick: (Recipe) -> Unit,
-    personalOnly: Boolean = false
+    personalOnly: Boolean = false,
+    savedOnly: Boolean = false
 ) {
     val context = LocalContext.current
     val db = remember(context) { AppDatabase.getDatabase(context) }
@@ -76,8 +77,16 @@ fun ReadyMenusScreen(
         collection.copy(menus = own + if (personalOnly) emptyList() else collection.menus)
     }
     val byName = remember(recipes) { recipes.associateBy { it.name.trim().lowercase(readyLocale) } }
-    fun matched(name: String): Recipe? = byName[name.trim().lowercase(readyLocale)]
-    val selectedMenu = collections.firstOrNull { it.id == selectedOwner }?.menus?.firstOrNull { it.title == selectedTitle }
+    fun matched(dish: MenuDish): Recipe? = if(dish.recipeId != null) recipes.firstOrNull { it.id == dish.recipeId } else byName[dish.recipeName.trim().lowercase(readyLocale)]
+    fun identity(collection: MenuCollection, menu: ReadyMenu) = menu.stableId ?: collection.id + ":" + menu.title
+    val engagementPrefs = remember(context) { context.getSharedPreferences("menu_engagement", android.content.Context.MODE_PRIVATE) }
+    var savedKeys by remember { mutableStateOf(engagementPrefs.all.filter { it.key.startsWith("saved:") && it.value == true }.keys) }
+    DisposableEffect(engagementPrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> savedKeys = engagementPrefs.all.filter { it.key.startsWith("saved:") && it.value == true }.keys }
+        engagementPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { engagementPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val selectedMenu = collections.firstOrNull { it.id == selectedOwner }?.menus?.firstOrNull { (it.stableId ?: selectedOwner + ":" + it.title) == selectedTitle }
     val back: () -> Unit = {
         if (selectedTitle != null) {
             selectedTitle = null; selectedOwner = null; dishSearch = ""
@@ -85,7 +94,7 @@ fun ReadyMenusScreen(
     }
     BackHandler(onBack = back)
     if (selectedMenu != null) {
-        val matchedRecipes = selectedMenu.dishes.mapNotNull { matched(it.recipeName) }.distinctBy { it.id }
+        val matchedRecipes = selectedMenu.dishes.mapNotNull { matched(it) }.distinctBy { it.id }
         val filtered = matchedRecipes.filter {
             dishSearch.isBlank() || it.name.contains(dishSearch, true) ||
                 it.ingredients.contains(dishSearch, true) || it.category.contains(dishSearch, true)
@@ -96,13 +105,14 @@ fun ReadyMenusScreen(
                 allCategories = matchedRecipes.map { it.category }, engagements = engagements,
                 query = dishSearch, onQueryChange = { dishSearch = it },
                 onBack = back, onRecipeClick = onRecipeClick, onToggleSaved = toggleSaved,
-                missingRecipes = selectedMenu.dishes.filter { matched(it.recipeName) == null }.map { it.recipeName }
+                missingRecipes = selectedMenu.dishes.filter { matched(it) == null }.map { it.recipeName }
             )
         }
         return
     }
     val visible = collections.filter { collectionId == "all" || it.id == collectionId }
         .flatMap { collection -> collection.menus.map { collection to it } }
+        .filter { (collection, menu) -> !savedOnly || "saved:"+identity(collection,menu) in savedKeys || "saved:"+collection.id+":"+menu.title in savedKeys }
         .filter { (_, menu) -> search.isBlank() || menu.title.contains(search, true) ||
             menu.dishes.any { it.recipeName.contains(search, true) } }
     val title = collections.firstOrNull { it.id == collectionId }?.title ?: "Menüler"
@@ -159,21 +169,21 @@ fun ReadyMenusScreen(
         if (visible.isEmpty()) item {
             Text("Aramana uygun menü bulunamadı.", color = catalogMuted, modifier = Modifier.padding(20.dp))
         }
-        items(visible, key = { it.first.id + ":" + it.second.title }) { (collection, menu) ->
-            val matchedDishes = menu.dishes.mapNotNull { matched(it.recipeName) }
-            val covers = listOfNotNull(saved.firstOrNull { it.collectionId == collection.id && it.menu.title == menu.title }?.cover).ifEmpty { matchedDishes.sortedBy { if (it.category.equals("Ana Yemek", true)) 0 else 1 }
+        items(visible, key = { identity(it.first,it.second) }) { (collection, menu) ->
+            val matchedDishes = menu.dishes.mapNotNull { matched(it) }
+            val covers = listOfNotNull(saved.firstOrNull { it.collectionId == collection.id && it.menu.stableId == menu.stableId }?.cover).ifEmpty { matchedDishes.sortedBy { if (it.category.equals("Ana Yemek", true)) 0 else 1 }
                 .mapNotNull { it.imageUri?.takeIf { uri -> uri.isNotBlank() } }.distinct().take(4) }
             val menuPrefs = remember(context) { context.getSharedPreferences("menu_engagement", android.content.Context.MODE_PRIVATE) }
-            val menuKey = collection.id + ":" + menu.title
-            var savedMenu by remember(menuKey) { mutableStateOf(menuPrefs.getBoolean("saved:"+menuKey,false)) }
-            var rating by remember(menuKey) { mutableStateOf(menuPrefs.getInt("rating:"+menuKey,0)) }
+            val menuKey = identity(collection,menu)
+            var savedMenu by remember(menuKey) { mutableStateOf(menuPrefs.getBoolean("saved:"+menuKey,menuPrefs.getBoolean("saved:"+collection.id+":"+menu.title,false))) }
+            var rating by remember(menuKey) { mutableStateOf(menuPrefs.getInt("rating:"+menuKey,menuPrefs.getInt("rating:"+collection.id+":"+menu.title,0))) }
             var rateOpen by remember(menuKey) { mutableStateOf(false) }
-            val durations = menu.dishes.map { dish -> matched(dish.recipeName)?.preparationTime?.let(::menuMinutes) }
+            val durations = menu.dishes.map { dish -> matched(dish)?.preparationTime?.let(::menuMinutes) }
             val total = durations.filterNotNull().sum()
             val durationLabel = if (durations.any { it == null }) "Süre eksik" else if(total >= 60) "${total/60} sa" + if(total%60>0) " ${total%60} dk" else "" else "$total dk"
             if(rateOpen) AlertDialog(onDismissRequest={rateOpen=false},title={Text("Menüyü puanla")},text={Row { (1..5).forEach { n -> TextButton(onClick={rating=n;menuPrefs.edit().putInt("rating:"+menuKey,n).apply();rateOpen=false},contentPadding=PaddingValues(2.dp),modifier=Modifier.weight(1f)){Text("$n ★",color=catalogOrange)} } }},confirmButton={TextButton(onClick={rateOpen=false}){Text("Kapat")}})
             val openMenu: () -> Unit = {
-                selectedOwner = collection.id; selectedTitle = menu.title; dishSearch = ""
+                selectedOwner = collection.id; selectedTitle = identity(collection,menu); dishSearch = ""
             }
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(onClick = openMenu),

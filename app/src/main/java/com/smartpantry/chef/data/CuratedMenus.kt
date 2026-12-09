@@ -5,12 +5,13 @@ package com.smartpantry.chef.data
  * A recipe remains a single record in Room even when used in many menus.
  * These are starter examples, not a new recipe category or saved user plan.
  */
-data class MenuDish(val role: String, val recipeName: String)
+data class MenuDish(val role: String, val recipeName: String, val recipeId: Int? = null)
 
 data class ReadyMenu(
     val title: String,
     val detail: String,
-    val dishes: List<MenuDish>
+    val dishes: List<MenuDish>,
+    val stableId: String? = null
 )
 
 data class MenuCollection(
