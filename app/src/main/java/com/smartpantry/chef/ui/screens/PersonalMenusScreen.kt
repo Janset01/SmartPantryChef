@@ -59,8 +59,8 @@ private val types = linkedMapOf("Kahvaltı" to "kahvalti","Akşam" to "aksam","M
                 pair.forEach { (type,id) ->
                     val collection=CuratedMenus.collections.first { it.id==id }
                     val cover=saved.firstOrNull { it.collectionId==id && it.cover!=null }?.cover ?: collection.menus.flatMap{it.dishes}.firstNotNullOfOrNull { dish -> recipes.firstOrNull{it.name.equals(dish.recipeName,true)}?.imageUri }
-                    Card(onClick={chosen=id},modifier=Modifier.weight(1f),shape=RoundedCornerShape(18.dp),border=BorderStroke(1.dp,Color(0xFFE6D9C8)),colors=CardDefaults.cardColors(containerColor=Color(0xFFFCF6E9))){
-                        if(cover!=null) Image(rememberAsyncImagePainter(cover),type,Modifier.fillMaxWidth().padding(8.dp).height(105.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop)
+                    Card(onClick={chosen=id},modifier=Modifier.weight(1f),shape=RoundedCornerShape(18.dp),elevation=CardDefaults.cardElevation(defaultElevation=3.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFFFFCF8))){
+                        if(cover!=null) Image(rememberAsyncImagePainter(cover),type,Modifier.fillMaxWidth().height(120.dp),contentScale=ContentScale.Crop)
                         else Box(Modifier.fillMaxWidth().height(110.dp),contentAlignment=androidx.compose.ui.Alignment.Center){Text(collection.emoji,style=MaterialTheme.typography.headlineLarge)}
                         Column(Modifier.padding(start=12.dp,end=12.dp,bottom=14.dp,top=3.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(collection.title,fontWeight=FontWeight.Bold,color=Color(0xFF38231B),fontSize=14.sp);Text("${saved.count{it.collectionId==id}} menü",color=Color(0xFFB87539),fontSize=12.sp)}
                     }
