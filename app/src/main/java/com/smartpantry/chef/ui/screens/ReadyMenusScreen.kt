@@ -178,6 +178,8 @@ fun ReadyMenusScreen(
             var savedMenu by remember(menuKey) { mutableStateOf(menuPrefs.getBoolean("saved:"+menuKey,menuPrefs.getBoolean("saved:"+collection.id+":"+menu.title,false))) }
             var rating by remember(menuKey) { mutableStateOf(menuPrefs.getInt("rating:"+menuKey,menuPrefs.getInt("rating:"+collection.id+":"+menu.title,0))) }
             var rateOpen by remember(menuKey) { mutableStateOf(false) }
+            var deleteOpen by remember(menuKey) { mutableStateOf(false) }
+            if(deleteOpen) AlertDialog(onDismissRequest={deleteOpen=false},title={Text("Menüyü sil")},text={Text("Bu menüyü silmek istediğinizden emin misiniz? İçindeki bağımsız tarifler korunacak.")},confirmButton={TextButton(onClick={menu.stableId?.let { id -> context.getSharedPreferences("user_created_menus",android.content.Context.MODE_PRIVATE).edit().remove(id).apply(); menuPrefs.edit().remove("saved:"+id).remove("rating:"+id).apply() };deleteOpen=false}){Text("Evet, sil")}},dismissButton={TextButton(onClick={deleteOpen=false}){Text("Vazgeç")}})
             val durations = menu.dishes.map { dish -> matched(dish)?.preparationTime?.let(::menuMinutes) }
             val total = durations.filterNotNull().sum()
             val durationLabel = if (durations.any { it == null }) "Süre eksik" else if(total >= 60) "${total/60} sa" + if(total%60>0) " ${total%60} dk" else "" else "$total dk"
@@ -226,6 +228,7 @@ fun ReadyMenusScreen(
                         }
                     }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp)) {
+                        if(personalOnly && menu.stableId != null) TextButton(onClick={deleteOpen=true}) { Text("Menüyü sil",color=Color(0xFFB3261E)) }
                         Text(menu.title, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold,
                             color = catalogInk)
                         Spacer(Modifier.height(5.dp))

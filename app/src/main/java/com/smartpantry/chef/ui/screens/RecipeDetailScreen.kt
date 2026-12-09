@@ -868,7 +868,7 @@ fun RecipeDetailScreen(
             },
             text = {
                 Text(
-                    "\"${recipe.name}\" tarifini silmek istediğine emin misin?"
+                    "\"${recipe.name}\" tarifini silmek istediğine emin misin? Tarif kullanıldığı özel menülerden de kaldırılacak."
                 )
             },
             confirmButton = {
@@ -876,6 +876,7 @@ fun RecipeDetailScreen(
                     onClick = {
                         scope.launch {
                             recipeDao.deleteRecipe(recipe)
+                            removeRecipeFromLocalMenus(context, recipe.id)
                             showDeleteDialog = false
                             onBack()
                         }
@@ -1330,3 +1331,18 @@ private fun convertBaseToUnit(
     }
 }
 
+
+private fun removeRecipeFromLocalMenus(context: android.content.Context, recipeId: Int) {
+    val prefs = context.getSharedPreferences("user_created_menus", android.content.Context.MODE_PRIVATE)
+    val editor = prefs.edit()
+    prefs.all.forEach { (key, raw) ->
+        runCatching {
+            val menu = org.json.JSONObject(raw as String)
+            val dishes = menu.getJSONArray("dishes")
+            val remaining = org.json.JSONArray()
+            for (i in 0 until dishes.length()) { val dish = dishes.getJSONObject(i); if (dish.optInt("recipeId") != recipeId) remaining.put(dish) }
+            if (remaining.length() != dishes.length()) { menu.put("dishes", remaining); editor.putString(key, menu.toString()) }
+        }
+    }
+    editor.apply()
+}

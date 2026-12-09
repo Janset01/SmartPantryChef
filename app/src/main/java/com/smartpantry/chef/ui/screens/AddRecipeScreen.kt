@@ -1086,13 +1086,20 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", onSaved:
 
                     try {
                         val savedRecipeId = database.withTransaction {
+                            val existing = recipeDao.getAllRecipes()
+                            fun normalized(value: String) = value.lowercase(java.util.Locale.forLanguageTag("tr")).trim().replace(Regex("\\s+"), " ")
+                            fun ingredientSignature(value: String) = value.lines().map { normalized(it) }.filter { it.isNotBlank() }.sorted()
+                            if (existing.any { ingredientSignature(it.ingredients) == ingredientSignature(recipe.ingredients) && normalized(it.instructions) == normalized(recipe.instructions) }) throw DuplicateRecipeException()
+                            var uniqueName = recipe.name
+                            var variant = 2
+                            while (existing.any { normalized(it.name) == normalized(uniqueName) }) { uniqueName = "${recipe.name} – ${variant++}. Çeşit" }
 
                             // Tarif ve malzemeleri tek işlemde kaydet.
                             // Malzeme kaydı başarısız olursa yarım tarif kalmaz.
                             val recipeId =
                                 recipeDao
                                     .insertRecipe(
-                                        recipe
+                                        recipe.copy(name = uniqueName)
                                     )
 
                             val databaseIngredients =
@@ -1193,6 +1200,8 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", onSaved:
                         selectedVideoUri = null
                         onSaved?.invoke(savedRecipeId)
 
+                    } catch (_: DuplicateRecipeException) {
+                        Toast.makeText(context, "Bu tarifi daha önce eklediniz.", Toast.LENGTH_LONG).show()
                     } catch (_: Exception) {
 
                         Toast.makeText(
@@ -1532,3 +1541,5 @@ private fun matchesMenuRole(recipe: Recipe, role: String): Boolean {
         else -> category == menuCategory(role).lowercase(locale)
     }
 }
+
+private class DuplicateRecipeException : Exception()
