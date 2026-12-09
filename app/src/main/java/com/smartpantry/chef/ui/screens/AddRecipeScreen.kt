@@ -85,7 +85,7 @@ private fun recipePressScale(source: MutableInteractionSource): Float {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SingleRecipeForm(onSaved: ((Int) -> Unit)? = null, onBack: () -> Unit) {
+private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", onSaved: ((Int) -> Unit)? = null, onBack: () -> Unit) {
     var step by rememberSaveable { mutableStateOf(0) }
     var equipment by rememberSaveable { mutableStateOf("") }
     var preview by rememberSaveable { mutableStateOf(false) }
@@ -123,7 +123,7 @@ private fun SingleRecipeForm(onSaved: ((Int) -> Unit)? = null, onBack: () -> Uni
     }
 
     var category by rememberSaveable {
-        mutableStateOf("Kategori Seç")
+        mutableStateOf(initialCategory)
     }
 
     var categoryExpanded by rememberSaveable {
@@ -1350,9 +1350,15 @@ private fun MenuCreationForm(onBack: () -> Unit) {
     val context = LocalContext.current
     val dao = remember { AppDatabase.getDatabase(context).recipeDao() }
     val scope = rememberCoroutineScope()
-    val roles = listOf("Çorba", "Ana yemek", "Yardımcı yemek", "Salata", "Meze", "Tatlı", "İçecek")
+
     var name by rememberSaveable { mutableStateOf("") }
-    var type by rememberSaveable { mutableStateOf("Misafir menüsü") }
+    var type by rememberSaveable { mutableStateOf("Misafir")
+    }
+    val roles = menuRoles[type] ?: menuRoles.getValue("Misafir")
+    var search by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("Tümü") }
+    val selected = remember { mutableStateListOf<Int>() }
+    var pendingType by remember { mutableStateOf<String?>(null) }
     var people by rememberSaveable { mutableStateOf("6") }
     var cover by rememberSaveable { mutableStateOf<String?>(null) }
     var typeOpen by remember { mutableStateOf(false) }
@@ -1371,7 +1377,7 @@ private fun MenuCreationForm(onBack: () -> Unit) {
     }
     androidx.activity.compose.BackHandler { if (creating) creating = false else onBack() }
     if (creating) {
-        SingleRecipeForm(onSaved = { id ->
+        SingleRecipeForm(initialCategory = menuCategory(role.orEmpty()), onSaved = { id ->
             scope.launch {
                 dao.getAllRecipes().firstOrNull { it.id == id }?.let { dishes.add(MenuDishDraft(role ?: "Ana yemek", it)) }
                 creating = false
@@ -1400,8 +1406,8 @@ private fun MenuCreationForm(onBack: () -> Unit) {
             androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                 OutlinedButton(onClick = { typeOpen = true }, modifier = Modifier.fillMaxWidth()) { Text(type) }
                 androidx.compose.material3.DropdownMenu(expanded = typeOpen, onDismissRequest = { typeOpen = false }) {
-                    listOf("Misafir menüsü", "Günlük menü", "Kahvaltı menüsü", "Özel gün menüsü").forEach { option ->
-                        DropdownMenuItem(text = { Text(option) }, onClick = { type = option; typeOpen = false })
+                    menuRoles.keys.forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = { if (dishes.any { it.role !in menuRoles.getValue(option) }) pendingType = option else type = option; typeOpen = false })
                     }
                 }
             }
@@ -1438,14 +1444,91 @@ private fun MenuCreationForm(onBack: () -> Unit) {
     }
     if (role != null && !picking) androidx.compose.material3.AlertDialog(onDismissRequest = { role = null }, title = { Text("Menüye yemek ekle") }, text = {
         Column {
-            TextButton(onClick = { scope.launch { recipes = dao.getAllRecipes(); picking = true } }) { Text("Mevcut tariflerden seç") }
+            TextButton(onClick = { scope.launch { recipes = dao.getAllRecipes(); search = ""; filter = "Tümü"; selected.clear(); picking = true } }) { Text("Mevcut tariflerden seç") }
             TextButton(onClick = { creating = true }) { Text("Yeni tarif oluştur") }
         }
     }, confirmButton = { TextButton(onClick = { role = null }) { Text("Kapat") } })
-    if (picking) androidx.compose.material3.AlertDialog(onDismissRequest = { picking = false; role = null }, title = { Text("Tarif seç") }, text = {
-        Column(Modifier.height(300.dp).verticalScroll(rememberScrollState())) {
-            if (recipes.isEmpty()) Text("Henüz kayıtlı tarif yok.")
-            recipes.forEach { recipe -> TextButton(onClick = { dishes.add(MenuDishDraft(role ?: "Ana yemek", recipe)); picking = false; role = null }) { Text(recipe.name) } }
-        }
-    }, confirmButton = { TextButton(onClick = { picking = false; role = null }) { Text("Kapat") } })
+    if (pendingType != null) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { pendingType = null }, title = { Text("Menü türünü değiştir?") },
+        text = { Text("Yeni menü türüne uygun olmayan yemekler kaldırılacak.") },
+        confirmButton = { TextButton(onClick = { pendingType?.let { next -> dishes.removeAll { it.role !in menuRoles.getValue(next) }; type = next }; pendingType = null }) { Text("Değiştir") } },
+        dismissButton = { TextButton(onClick = { pendingType = null }) { Text("Vazgeç") } })
+    if (picking) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { picking = false; role = null },
+        title = { Text("${role.orEmpty()} seç") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(search, { search = it }, label = { Text("Tarif ara") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("Tümü", "30 dk", "6+ kişi").forEach { option ->
+                        TextButton(onClick = { filter = option }) { Text(option, color = if (filter == option) recipeOrange else recipeInk) }
+                    }
+                }
+                val visible = recipes.filter { recipe ->
+                    matchesMenuRole(recipe, role.orEmpty()) &&
+                    recipe.name.lowercase(java.util.Locale.forLanguageTag("tr")).contains(search.lowercase(java.util.Locale.forLanguageTag("tr"))) &&
+                    when (filter) {
+                        "30 dk" -> (Regex("[0-9]+").find(recipe.preparationTime)?.value?.toIntOrNull() ?: Int.MAX_VALUE) <= 30
+                        "6+ kişi" -> (Regex("[0-9]+").find(recipe.servings)?.value?.toIntOrNull() ?: 0) >= 6
+                        else -> true
+                    }
+                }
+                Column(Modifier.height(300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (visible.isEmpty()) Text("Uygun tarif bulunamadı.")
+                    visible.forEach { recipe ->
+                        Card(onClick = { if (recipe.id in selected) selected.remove(recipe.id) else selected.add(recipe.id) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (recipe.id in selected) recipePeach else Color.White)) {
+                            Row(Modifier.padding(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Image(rememberAsyncImagePainter(recipe.imageUri), recipe.name, Modifier.width(64.dp).height(64.dp), contentScale = ContentScale.Crop)
+                                Column(Modifier.weight(1f).padding(8.dp)) {
+                                    Text(recipe.name, fontWeight = FontWeight.Bold)
+                                    Text("${recipe.preparationTime} · ${recipe.servings}", fontSize = 12.sp)
+                                }
+                                androidx.compose.material3.Checkbox(checked = recipe.id in selected, onCheckedChange = { if (it) selected.add(recipe.id) else selected.remove(recipe.id) })
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { picking = false; creating = true }) { Text("+ Yeni tarif oluştur", color = recipeOrange) }
+            }
+        },
+        confirmButton = { Button(enabled = selected.isNotEmpty(), onClick = {
+            recipes.filter { it.id in selected }.forEach { recipe -> if (dishes.none { it.recipe.id == recipe.id && it.role == role }) dishes.add(MenuDishDraft(role.orEmpty(), recipe)) }
+            picking = false; role = null
+        }) { Text("${selected.size} tarifi ekle") } },
+        dismissButton = { TextButton(onClick = { picking = false; role = null }) { Text("Kapat") } })
+}
+
+private val menuRoles = linkedMapOf(
+    "Kahvaltı" to listOf("Kahvaltılık", "Hamur işleri", "Salata", "Tuzlu atıştırmalık", "Tatlı", "İçecek"),
+    "Akşam" to listOf("Çorba", "Ana yemek", "Yardımcı yemek", "Salata", "Meze", "Tatlı", "İçecek"),
+    "Misafir" to listOf("Çorba", "Ana yemek", "Yardımcı yemek", "Kahvaltılık", "Hamur işleri", "Salata", "Meze", "Tuzlu atıştırmalık", "Tatlı", "Pasta", "İçecek"),
+    "Çay Saati" to listOf("Hamur işleri", "Salata", "Tuzlu atıştırmalık", "Tatlı", "Pasta", "İçecek"),
+    "Gün Menüsü" to listOf("Hamur işleri", "Salata", "Meze", "Tuzlu atıştırmalık", "Tatlı", "Pasta", "İçecek"),
+    "Doğum Günü" to listOf("Hamur işleri", "Salata", "Tuzlu atıştırmalık", "Tatlı", "Pasta", "İçecek")
+)
+private fun menuCategory(role: String): String = when (role) {
+    "Kahvaltılık", "Hamur işleri" -> "Kahvaltılık ve hamur işleri"
+    "Yardımcı yemek" -> "Ana yemek"
+    "Meze" -> "Tuzlu atıştırmalık"
+    "Pasta" -> "Tatlı"
+    "İçecek" -> "Kategori Seç"
+    else -> role
+}
+private fun matchesMenuRole(recipe: Recipe, role: String): Boolean {
+    val locale = java.util.Locale.forLanguageTag("tr")
+    val name = recipe.name.lowercase(locale)
+    val category = recipe.category.lowercase(locale)
+    fun has(vararg words: String) = words.any { name.contains(it) }
+    return when (role) {
+        "Çorba" -> category == "çorba"
+        "Salata" -> category == "salata"
+        "Kahvaltılık" -> category == "kahvaltılık ve hamur işleri" && !has("börek", "poğaça", "açma", "kurabiye")
+        "Hamur işleri" -> category == "kahvaltılık ve hamur işleri" && has("börek", "poğaça", "açma", "simit", "kek", "kurabiye", "hamur", "çörek")
+        "Yardımcı yemek" -> category == "ana yemek" && has("pilav", "makarna", "püre", "bulgur")
+        "Ana yemek" -> category in listOf("ana yemek", "tek tabak") && !has("pilav", "makarna", "püre")
+        "Meze" -> category in listOf("tuzlu atıştırmalık", "salata") && has("meze", "haydari", "humus", "ezme", "cacık")
+        "Pasta" -> category == "tatlı" && has("pasta", "cheesecake")
+        "İçecek" -> has("limonata", "ayran", "smoothie", "komposto", "şerbet", "kahve", "çay", "içecek")
+        else -> category == menuCategory(role).lowercase(locale)
+    }
 }
