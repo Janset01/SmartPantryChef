@@ -163,6 +163,15 @@ fun ReadyMenusScreen(
             val matchedDishes = menu.dishes.mapNotNull { matched(it.recipeName) }
             val covers = listOfNotNull(saved.firstOrNull { it.collectionId == collection.id && it.menu.title == menu.title }?.cover).ifEmpty { matchedDishes.sortedBy { if (it.category.equals("Ana Yemek", true)) 0 else 1 }
                 .mapNotNull { it.imageUri?.takeIf { uri -> uri.isNotBlank() } }.distinct().take(4) }
+            val menuPrefs = remember(context) { context.getSharedPreferences("menu_engagement", android.content.Context.MODE_PRIVATE) }
+            val menuKey = collection.id + ":" + menu.title
+            var savedMenu by remember(menuKey) { mutableStateOf(menuPrefs.getBoolean("saved:"+menuKey,false)) }
+            var rating by remember(menuKey) { mutableStateOf(menuPrefs.getInt("rating:"+menuKey,0)) }
+            var rateOpen by remember(menuKey) { mutableStateOf(false) }
+            val durations = menu.dishes.map { dish -> matched(dish.recipeName)?.preparationTime?.let(::menuMinutes) }
+            val total = durations.filterNotNull().sum()
+            val durationLabel = if (durations.any { it == null }) "Süre eksik" else if(total >= 60) "${total/60} sa" + if(total%60>0) " ${total%60} dk" else "" else "$total dk"
+            if(rateOpen) AlertDialog(onDismissRequest={rateOpen=false},title={Text("Menüyü puanla")},text={Row { (1..5).forEach { n -> TextButton(onClick={rating=n;menuPrefs.edit().putInt("rating:"+menuKey,n).apply();rateOpen=false},contentPadding=PaddingValues(2.dp),modifier=Modifier.weight(1f)){Text("$n ★",color=catalogOrange)} } }},confirmButton={TextButton(onClick={rateOpen=false}){Text("Kapat")}})
             val openMenu: () -> Unit = {
                 selectedOwner = collection.id; selectedTitle = menu.title; dishSearch = ""
             }
@@ -199,6 +208,13 @@ fun ReadyMenusScreen(
                         Text(menu.title, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold,
                             color = catalogInk)
                         Spacer(Modifier.height(5.dp))
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            TextButton(onClick={rateOpen=true},contentPadding=PaddingValues(0.dp)){Text(if(rating>0) "★ $rating.0" else "☆ Puanla",color=catalogOrange,fontSize=12.sp)}
+                            Spacer(Modifier.width(8.dp))
+                            Text("◷ $durationLabel",color=catalogMuted,fontSize=12.sp)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick={savedMenu=!savedMenu;menuPrefs.edit().putBoolean("saved:"+menuKey,savedMenu).apply()},contentPadding=PaddingValues(0.dp)){Text(if(savedMenu) "✓ Kaydedildi" else "Kaydet",color=catalogOrange,fontSize=12.sp)}
+                        }
                         Text("${menu.dishes.size} tarif • ${collection.title}", color = catalogMuted, fontSize = 12.sp)
                         Spacer(Modifier.height(5.dp))
                         Text(menu.dishes.joinToString(", ") { it.recipeName }, color = catalogInk,
@@ -217,4 +233,11 @@ fun ReadyMenusScreen(
             }
         }
     }
+}
+
+private fun menuMinutes(raw:String):Int? {
+ val value=raw.trim().lowercase(java.util.Locale.forLanguageTag("tr"))
+ val hours=Regex("(\\d+)\\s*(?:saat|sa\\b)").find(value)?.groupValues?.get(1)?.toIntOrNull()
+ val minutes=Regex("(\\d+)\\s*(?:dakika|dk|min)").find(value)?.groupValues?.get(1)?.toIntOrNull()
+ return if(hours!=null || minutes!=null) (hours?:0)*60+(minutes?:0) else value.toIntOrNull()
 }
