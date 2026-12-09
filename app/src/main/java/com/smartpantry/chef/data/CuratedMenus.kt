@@ -23,6 +23,8 @@ data class MenuCollection(
 
 object CuratedMenus {
     val collections = listOf(
+        MenuCollection("kahvalti", "Kahvaltı Çeşitleri", "Güne lezzetli başlangıç", "🍳", listOf(ReadyMenu("Kahvaltı Sofrası", "Kahvaltılık seçenekler", listOf(MenuDish("Kahvaltılık", "Menemen"), MenuDish("Hamur işleri", "Peynirli Krep"), MenuDish("Kahvaltılık", "Peynirli Tost"))))),
+        MenuCollection("aksam", "Akşam Yemeği", "Akşam sofralarına özel", "🍽️", listOf(ReadyMenu("Akşam Sofrası", "Birlikte sunulabilir", listOf(MenuDish("Çorba", "Mercimek Çorbası"), MenuDish("Ana yemek", "Tavuk Sote"), MenuDish("Yardımcı yemek", "Nohutlu Pirinç Pilavı"), MenuDish("Salata", "Çoban Salatası"))))),
         MenuCollection(
             "misafir", "Misafir Menüleri", "Birbiriyle uyumlu sofralar", "🍽️",
             listOf(
