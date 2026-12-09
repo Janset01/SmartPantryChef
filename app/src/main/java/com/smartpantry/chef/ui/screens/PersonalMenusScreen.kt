@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -50,7 +49,7 @@ private val types = linkedMapOf("Kahvaltı" to "kahvalti","Akşam" to "aksam","M
     val recipes by db.recipeDao().observeRecipes().collectAsState(initial=emptyList())
     if(chosen!=null){ReadyMenusScreen(chosen!!,{chosen=null},onRecipeClick,personalOnly=true);return}
     androidx.activity.compose.BackHandler(onBack=onBack)
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFF4DCC3),Color(0xFFFCF6EF),Color(0xFFFCF6EF)))).verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(Modifier.fillMaxSize().background(Color(0xFFFFF8F2)).verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         TextButton(onClick=onBack){Text("← Geri",color=Color(0xFFC77932))}
         Text("Özel Menülerim",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,color=Color(0xFF38231B))
         Text("Her sofraya ayrı bir hikâye.",color=Color(0xFF92735D),fontSize=13.sp)
