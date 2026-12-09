@@ -203,6 +203,17 @@ fun ReadyMenusScreen(
                                 }
                             }
                         }
+                        Surface(
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(36.dp).clickable(onClickLabel = if(savedMenu) "Kaydedilenlerden çıkar" else "Menüyü kaydet") {
+                                savedMenu = !savedMenu
+                                menuPrefs.edit().putBoolean("saved:"+menuKey,savedMenu).apply()
+                            },
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            color = Color.White,
+                            shadowElevation = 2.dp
+                        ) {
+                            Box(contentAlignment = Alignment.Center) { Text(if(savedMenu) "🍲" else "🥣", fontSize = 16.sp) }
+                        }
                     }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp)) {
                         Text(menu.title, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold,
@@ -213,7 +224,7 @@ fun ReadyMenusScreen(
                             Spacer(Modifier.width(8.dp))
                             Text("◷ $durationLabel",color=catalogMuted,fontSize=12.sp)
                             Spacer(Modifier.weight(1f))
-                            TextButton(onClick={savedMenu=!savedMenu;menuPrefs.edit().putBoolean("saved:"+menuKey,savedMenu).apply()},contentPadding=PaddingValues(0.dp)){Text(if(savedMenu) "✓ Kaydedildi" else "Kaydet",color=catalogOrange,fontSize=12.sp)}
+
                         }
                         Text("${menu.dishes.size} tarif • ${collection.title}", color = catalogMuted, fontSize = 12.sp)
                         Spacer(Modifier.height(5.dp))
