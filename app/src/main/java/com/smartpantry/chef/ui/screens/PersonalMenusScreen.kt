@@ -3,6 +3,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,18 +50,20 @@ private val types = linkedMapOf("Kahvaltı" to "kahvalti","Akşam" to "aksam","M
     val recipes by db.recipeDao().observeRecipes().collectAsState(initial=emptyList())
     if(chosen!=null){ReadyMenusScreen(chosen!!,{chosen=null},onRecipeClick,personalOnly=true);return}
     androidx.activity.compose.BackHandler(onBack=onBack)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        TextButton(onClick=onBack){Text("← Geri")}
-        Text("Özel Menülerim",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFF4DCC3),Color(0xFFFCF6EF),Color(0xFFFCF6EF)))).verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        TextButton(onClick=onBack){Text("← Geri",color=Color(0xFFC77932))}
+        Text("Özel Menülerim",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,color=Color(0xFF38231B))
+        Text("Her sofraya ayrı bir hikâye.",color=Color(0xFF92735D),fontSize=13.sp)
+        Spacer(Modifier.height(4.dp))
         types.entries.toList().chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 pair.forEach { (type,id) ->
                     val collection=CuratedMenus.collections.first { it.id==id }
                     val cover=saved.firstOrNull { it.collectionId==id && it.cover!=null }?.cover ?: collection.menus.flatMap{it.dishes}.firstNotNullOfOrNull { dish -> recipes.firstOrNull{it.name.equals(dish.recipeName,true)}?.imageUri }
-                    Card(onClick={chosen=id},modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=Color(0xFFF5E3D0))){
-                        if(cover!=null) Image(rememberAsyncImagePainter(cover),type,Modifier.fillMaxWidth().height(110.dp),contentScale=ContentScale.Crop)
+                    Card(onClick={chosen=id},modifier=Modifier.weight(1f),shape=RoundedCornerShape(18.dp),border=BorderStroke(1.dp,Color(0xFFE6D9C8)),colors=CardDefaults.cardColors(containerColor=Color(0xFFFCF6E9))){
+                        if(cover!=null) Image(rememberAsyncImagePainter(cover),type,Modifier.fillMaxWidth().padding(8.dp).height(105.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop)
                         else Box(Modifier.fillMaxWidth().height(110.dp),contentAlignment=androidx.compose.ui.Alignment.Center){Text(collection.emoji,style=MaterialTheme.typography.headlineLarge)}
-                        Column(Modifier.padding(10.dp)){Text(collection.title,fontWeight=FontWeight.Bold);Text("${saved.count{it.collectionId==id}} menü")}
+                        Column(Modifier.padding(start=12.dp,end=12.dp,bottom=14.dp,top=3.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(collection.title,fontWeight=FontWeight.Bold,color=Color(0xFF38231B),fontSize=14.sp);Text("${saved.count{it.collectionId==id}} menü",color=Color(0xFFB87539),fontSize=12.sp)}
                     }
                 }
             }
