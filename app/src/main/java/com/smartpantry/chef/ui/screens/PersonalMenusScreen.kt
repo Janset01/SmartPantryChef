@@ -63,7 +63,16 @@ private val types = linkedMapOf("Kahvaltı" to "kahvalti","Akşam" to "aksam","M
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 pair.forEach { (type,id) ->
                     val collection=CuratedMenus.collections.first { it.id==id }
-                    val cover=saved.firstOrNull { it.collectionId==id && it.cover!=null }?.cover ?: collection.menus.flatMap{it.dishes}.firstNotNullOfOrNull { dish -> recipes.firstOrNull{it.name.equals(dish.recipeName,true)}?.imageUri }
+                    val photoId = when(id) {
+                        "kahvalti" -> 23996505
+                        "aksam" -> 5718029
+                        "misafir" -> 5591223
+                        "cay" -> 27152310
+                        "gun" -> 15028374
+                        "dogum" -> 17637172
+                        else -> null
+                    }
+                    val cover = photoId?.let { "https://images.pexels.com/photos/$it/pexels-photo-$it.jpeg?auto=compress&cs=tinysrgb&w=800" }
                     Card(onClick={chosen=id},modifier=Modifier.weight(1f),shape=RoundedCornerShape(18.dp),elevation=CardDefaults.cardElevation(defaultElevation=3.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFFFFCF8))){
                         if(cover!=null) Image(rememberAsyncImagePainter(cover),type,Modifier.fillMaxWidth().height(120.dp),contentScale=ContentScale.Crop)
                         else Box(Modifier.fillMaxWidth().height(110.dp),contentAlignment=androidx.compose.ui.Alignment.Center){Text(collection.emoji,style=MaterialTheme.typography.headlineLarge)}
