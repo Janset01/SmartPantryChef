@@ -45,6 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -94,6 +95,11 @@ fun ProfileScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showMenus by remember { mutableStateOf(false) }
+    if (showMenus) {
+        PersonalMenusScreen(onBack = { showMenus = false }, onRecipeClick = onRecipeClick)
+        return
+    }
 
     val database =
         remember {
@@ -177,8 +183,7 @@ fun ProfileScreen(
 
     LaunchedEffect(Unit) {
 
-        recipes =
-            recipeDao.getAllRecipes()
+        recipes = recipeDao.getAllRecipes()
 
         engagementDao
             .getAll()
@@ -189,6 +194,7 @@ fun ProfileScreen(
             }
     }
 
+    LaunchedEffect(recipeDao) { recipeDao.observeRecipes().collect { recipes = it } }
     val filteredRecipes =
         recipes.filter { recipe ->
 
@@ -471,6 +477,7 @@ fun ProfileScreen(
                     )
             )
 
+            androidx.compose.material3.TextButton(onClick = { showMenus = true }) { Text("Özel Menülerim") }
             Box {
 
                 Card(

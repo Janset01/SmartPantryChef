@@ -37,6 +37,7 @@ import coil3.compose.rememberAsyncImagePainter
 import com.smartpantry.chef.data.*
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 private val readyLocale = Locale.forLanguageTag("tr-TR")
 private val permanentMenuIds = listOf("misafir", "dogum", "cay", "gun", "kahvalti", "aksam")
@@ -45,7 +46,8 @@ private val permanentMenuIds = listOf("misafir", "dogum", "cay", "gun", "kahvalt
 fun ReadyMenusScreen(
     initialCollectionId: String,
     onBack: () -> Unit,
-    onRecipeClick: (Recipe) -> Unit
+    onRecipeClick: (Recipe) -> Unit,
+    personalOnly: Boolean = false
 ) {
     val context = LocalContext.current
     val db = remember(context) { AppDatabase.getDatabase(context) }
@@ -67,8 +69,11 @@ fun ReadyMenusScreen(
         recipes = DemoRecipeVisibility.visibleOnDiscover(context, db.recipeDao().getAllRecipes())
         engagements = db.recipeEngagementDao().getAll().associateBy { it.recipeId }
     }
-    val collections = remember {
-        permanentMenuIds.mapNotNull { id -> CuratedMenus.collections.firstOrNull { it.id == id } }
+    val saved = rememberSavedMenus(context)
+    LaunchedEffect(db) { db.recipeDao().observeRecipes().collect { recipes = if (personalOnly) it else DemoRecipeVisibility.visibleOnDiscover(context, it) } }
+    val collections = permanentMenuIds.mapNotNull { id -> CuratedMenus.collections.firstOrNull { it.id == id } }.map { collection ->
+        val own = saved.filter { it.collectionId == collection.id }.map { it.menu }
+        collection.copy(menus = own + if (personalOnly) emptyList() else collection.menus)
     }
     val byName = remember(recipes) { recipes.associateBy { it.name.trim().lowercase(readyLocale) } }
     fun matched(name: String): Recipe? = byName[name.trim().lowercase(readyLocale)]
@@ -156,8 +161,8 @@ fun ReadyMenusScreen(
         }
         items(visible, key = { it.first.id + ":" + it.second.title }) { (collection, menu) ->
             val matchedDishes = menu.dishes.mapNotNull { matched(it.recipeName) }
-            val covers = matchedDishes.sortedBy { if (it.category.equals("Ana Yemek", true)) 0 else 1 }
-                .mapNotNull { it.imageUri?.takeIf { uri -> uri.isNotBlank() } }.distinct().take(4)
+            val covers = listOfNotNull(saved.firstOrNull { it.collectionId == collection.id && it.menu.title == menu.title }?.cover).ifEmpty { matchedDishes.sortedBy { if (it.category.equals("Ana Yemek", true)) 0 else 1 }
+                .mapNotNull { it.imageUri?.takeIf { uri -> uri.isNotBlank() } }.distinct().take(4) }
             val openMenu: () -> Unit = {
                 selectedOwner = collection.id; selectedTitle = menu.title; dishSearch = ""
             }

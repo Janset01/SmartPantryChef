@@ -19,6 +19,9 @@ interface RecipeDao {
     @Query("SELECT * FROM recipes ORDER BY id DESC")
     suspend fun getAllRecipes(): List<Recipe>
 
+    @Query("SELECT * FROM recipes ORDER BY id DESC")
+    fun observeRecipes(): kotlinx.coroutines.flow.Flow<List<Recipe>>
+
     @Update
     suspend fun updateRecipe(recipe: Recipe)
 }
