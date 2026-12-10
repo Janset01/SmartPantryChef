@@ -41,7 +41,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import org.json.JSONObject
+import org.json.JSONArray
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,11 +87,11 @@ private fun recipePressScale(source: MutableInteractionSource): Float {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", onSaved: ((Int) -> Unit)? = null, onBack: () -> Unit) {
+private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId: String = remember { java.util.UUID.randomUUID().toString() }, onSaved: ((Int) -> Unit)? = null, onBack: () -> Unit) {
     var step by rememberSaveable { mutableStateOf(0) }
     var equipment by rememberSaveable { mutableStateOf("") }
     var preview by rememberSaveable { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler { if (step > 0) step-- else onBack() }
+
 
     val ingredientPress = remember { MutableInteractionSource() }
     val ingredientScale = recipePressScale(ingredientPress)
@@ -175,6 +177,30 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", onSaved:
         mutableStateOf<Uri?>(null)
     }
 
+    val prefs = remember { context.getSharedPreferences("creation_drafts", 0) }
+    val initial = remember(draftId) { prefs.getString(draftId,null)?.let { JSONObject(it) } }
+    var finished by remember { mutableStateOf(false) }
+    var duplicate by remember { mutableStateOf(false) }
+    LaunchedEffect(draftId) {
+        initial?.let { j ->
+            step=j.optInt("step").coerceIn(0,3); recipeName=j.optString("name"); category=j.optString("category",initialCategory); preparationTime=j.optString("time"); servings=j.optString("servings"); instructions=j.optString("instructions"); equipment=j.optString("equipment")
+            ingredientName=j.optString("ingredientName"); ingredientQuantity=j.optString("ingredientQuantity"); ingredientUnit=j.optString("ingredientUnit","Adet"); ingredientGroup=j.optString("ingredientGroup")
+            recipeIngredients.clear(); val a=j.optJSONArray("ingredients") ?: JSONArray()
+            for(i in 0 until a.length()) { val x=a.getJSONObject(i); recipeIngredients.add(RecipeIngredientInput(x.getString("name"),x.getDouble("quantity"),x.getString("unit"),x.optString("group"))) }
+            selectedImageUris.clear(); val images=j.optJSONArray("images") ?: JSONArray()
+            for(i in 0 until images.length()) selectedImageUris.add(Uri.parse(images.getString(i)))
+            selectedVideoUri=j.optString("video").takeIf { it.isNotBlank() }?.let(Uri::parse)
+        }
+    }
+    fun draftJson(): JSONObject? {
+        if(finished || (recipeName.isBlank() && preparationTime.isBlank() && servings.isBlank() && instructions.isBlank() && recipeIngredients.isEmpty() && ingredientName.isBlank() && selectedImageUris.isEmpty() && selectedVideoUri==null && equipment.isBlank() && category==initialCategory)) return null
+        return JSONObject().put("kind","recipe").put("name",recipeName).put("step",step).put("category",category).put("time",preparationTime).put("servings",servings).put("instructions",instructions).put("equipment",equipment).put("ingredientName",ingredientName).put("ingredientQuantity",ingredientQuantity).put("ingredientUnit",ingredientUnit).put("ingredientGroup",ingredientGroup).put("ingredients",JSONArray().apply { recipeIngredients.forEach { put(JSONObject().put("name",it.name).put("quantity",it.quantity).put("unit",it.unit).put("group",it.groupName)) } }).put("images",JSONArray(selectedImageUris.map { it.toString() })).put("video",selectedVideoUri?.toString().orEmpty())
+    }
+    DisposableEffect(draftId) {
+        onDispose { draftJson()?.let { j -> val fresh= !prefs.contains(draftId); if(prefs.edit().putString(draftId,j.toString()).commit() && fresh) Toast.makeText(context,"Taslaklara kaydedildi",Toast.LENGTH_LONG).show() } }
+    }
+    androidx.activity.compose.BackHandler { onBack() }
+    if(duplicate) androidx.compose.material3.AlertDialog(onDismissRequest={duplicate=false},title={Text("Bu tarifi daha önce eklediniz.")},text={Text("Aynı malzeme ve hazırlanış bilgilerine sahip tarif zaten tarif defterinizde bulunuyor.")},confirmButton={TextButton(onClick={duplicate=false}){Text("Geri dön")}})
     val imagePickerLauncher =
         rememberLauncherForActivityResult(
             contract =
@@ -1198,10 +1224,12 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", onSaved:
 
                         selectedImageUris.clear()
                         selectedVideoUri = null
-                        onSaved?.invoke(savedRecipeId)
+                        finished = true
+                        prefs.edit().remove(draftId).apply()
+                        if(onSaved != null) onSaved.invoke(savedRecipeId) else onBack()
 
                     } catch (_: DuplicateRecipeException) {
-                        Toast.makeText(context, "Bu tarifi daha önce eklediniz.", Toast.LENGTH_LONG).show()
+                        duplicate = true
                     } catch (_: Exception) {
 
                         Toast.makeText(
@@ -1268,11 +1296,24 @@ private fun formatRecipeQuantity(
 
 @Composable
 fun AddRecipeScreen() {
-    var mode by rememberSaveable { mutableStateOf(0) }
+    var mode by remember { mutableStateOf(0) }
+    val context=LocalContext.current
+    val prefs=remember { context.getSharedPreferences("creation_drafts",0) }
+    var draftId by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    var deleteId by remember { mutableStateOf<String?>(null) }
+    val drafts=if(mode==0 || mode==3) prefs.all.entries.mapNotNull { (k,v)->runCatching { k to JSONObject(v as String) }.getOrNull() } else emptyList()
+    if(deleteId!=null) androidx.compose.material3.AlertDialog(onDismissRequest={deleteId=null},title={Text("Taslağı silmek istediğinizden emin misiniz?")},confirmButton={TextButton(onClick={prefs.edit().remove(deleteId!!).commit();deleteId=null}){Text("Evet, sil")}},dismissButton={TextButton(onClick={deleteId=null}){Text("Vazgeç")}})
     if (mode == 1) {
-        SingleRecipeForm { mode = 0 }
+        SingleRecipeForm(draftId=draftId) { mode = 0 }
     } else if (mode == 2) {
-        MenuCreationForm { mode = 0 }
+        MenuCreationForm(draftId=draftId) { mode = 0 }
+    } else if(mode==3) {
+        androidx.activity.compose.BackHandler { mode=0 }
+        Column(Modifier.fillMaxSize().background(recipeCream).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            TextButton(onClick={mode=0}){Text("← Geri")}; Text("Taslaklarım",fontSize=24.sp,fontWeight=FontWeight.Bold)
+            if(drafts.isEmpty()) Text("Henüz taslak yok.")
+            drafts.forEach { (id,j) -> Card(Modifier.fillMaxWidth().padding(vertical=6.dp)) { Column(Modifier.padding(12.dp)) { Text(j.optString("name").ifBlank{"İsimsiz taslak"}); Text(if(j.optString("kind")=="menu") "Özel menü" else "Tekil tarif"); Row { TextButton(onClick={draftId=id;mode=if(j.optString("kind")=="menu") 2 else 1}){Text("Kaldığın yerden devam et")}; TextButton(onClick={deleteId=id}){Text("Sil")} } } } }
+        }
     } else {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(recipeCream)) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -1289,6 +1330,7 @@ fun AddRecipeScreen() {
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
             ) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={mode=3}){Text("Taslaklarım (${drafts.size})",color=recipeOrange)}}
                 Spacer(Modifier.height(24.dp))
                 androidx.compose.foundation.Canvas(Modifier.width(76.dp).height(76.dp)) {
                     val w = size.width
@@ -1312,8 +1354,8 @@ fun AddRecipeScreen() {
                 Text("Tarif Ekle", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = recipeInk)
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RecipeEntryCard(Modifier.weight(1f), false, "Yeni tarif", "Tek bir yemek tarifi oluştur.") { mode = 1 }
-                    RecipeEntryCard(Modifier.weight(1f), true, "Menü oluştur", "Birden fazla yemekle sofra hazırla.") { mode = 2 }
+                    RecipeEntryCard(Modifier.weight(1f), false, "Yeni tarif", "Tek bir yemek tarifi oluştur.") { draftId=java.util.UUID.randomUUID().toString(); mode = 1 }
+                    RecipeEntryCard(Modifier.weight(1f), true, "Menü oluştur", "Birden fazla yemekle sofra hazırla.") { draftId=java.util.UUID.randomUUID().toString(); mode = 2 }
                 }
                 if (mode == 2) Text("Menü oluşturma akışı sonraki aşamada hazırlanacak.", modifier = Modifier.padding(top = 16.dp))
                 Spacer(Modifier.height(48.dp))
@@ -1355,7 +1397,7 @@ private fun RecipeEntryCard(modifier: Modifier, menu: Boolean, title: String, de
 private data class MenuDishDraft(val role: String, val recipe: Recipe, val photo: String? = recipe.imageUri)
 
 @Composable
-private fun MenuCreationForm(onBack: () -> Unit) {
+private fun MenuCreationForm(draftId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val dao = remember { AppDatabase.getDatabase(context).recipeDao() }
     val scope = rememberCoroutineScope()
@@ -1377,6 +1419,10 @@ private fun MenuCreationForm(onBack: () -> Unit) {
     var photoIndex by remember { mutableStateOf(-1) }
     var recipes by remember { mutableStateOf(emptyList<Recipe>()) }
     val dishes = remember { mutableStateListOf<MenuDishDraft>() }
+    val draftPrefs=remember { context.getSharedPreferences("creation_drafts",0) }
+    var finished by remember { mutableStateOf(false) }
+    LaunchedEffect(draftId) { draftPrefs.getString(draftId,null)?.let { raw -> val j=JSONObject(raw); name=j.optString("name");type=j.optString("type","Misafir");people=j.optString("people","6");cover=j.optString("cover").takeIf{it.isNotBlank()}; val all=dao.getAllRecipes(); val a=j.optJSONArray("dishes") ?: JSONArray(); dishes.clear(); for(i in 0 until a.length()){val x=a.getJSONObject(i);all.firstOrNull{it.id==x.optInt("recipeId")}?.let{dishes.add(MenuDishDraft(x.getString("role"),it,x.optString("photo").takeIf{p->p.isNotBlank()}))}} } }
+    DisposableEffect(draftId) { onDispose { if(!finished && (name.isNotBlank() || dishes.isNotEmpty() || cover!=null || type!="Misafir" || people!="6")) { val fresh= !draftPrefs.contains(draftId); val j=JSONObject().put("kind","menu").put("name",name).put("type",type).put("people",people).put("cover",cover.orEmpty()).put("dishes",JSONArray().apply{dishes.forEach{put(JSONObject().put("role",it.role).put("recipeId",it.recipe.id).put("photo",it.photo.orEmpty()))}}); if(draftPrefs.edit().putString(draftId,j.toString()).commit() && fresh) Toast.makeText(context,"Taslaklara kaydedildi",Toast.LENGTH_LONG).show() } } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -1448,7 +1494,7 @@ private fun MenuCreationForm(onBack: () -> Unit) {
             val prefs = context.getSharedPreferences("user_created_menus", android.content.Context.MODE_PRIVATE)
             val ok = prefs.edit().putString(java.util.UUID.randomUUID().toString(), json.toString()).commit()
             Toast.makeText(context, if (ok) "Menü kaydedildi" else "Menü kaydedilemedi", Toast.LENGTH_SHORT).show()
-            if (ok) onBack()
+            if (ok) { finished=true; draftPrefs.edit().remove(draftId).apply(); onBack() }
         }, enabled = name.isNotBlank() && (people.toIntOrNull() ?: 0) > 0 && dishes.isNotEmpty(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDD904C))) { Text("Menüyü kaydet") }
     }
     if (role != null && !picking) androidx.compose.material3.AlertDialog(onDismissRequest = { role = null }, title = { Text("Menüye yemek ekle") }, text = {
