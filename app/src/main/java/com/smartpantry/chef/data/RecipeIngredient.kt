@@ -30,5 +30,6 @@ data class RecipeIngredient(
 
     val quantity: Double,
 
-    val unit: String
+    val unit: String,
+    @androidx.room.ColumnInfo(defaultValue = "''") val groupName: String = ""
 )

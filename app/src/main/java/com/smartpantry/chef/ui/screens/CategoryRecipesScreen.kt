@@ -1,5 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
+import com.smartpantry.chef.data.RecipeCategories
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,7 +62,7 @@ fun CategoryRecipesScreen(
     var servingFilter by remember { mutableStateOf("Tümü") }
     var selectedCategory by remember(category) { mutableStateOf(category ?: "Tümü") }
     var categoryMenuOpen by remember { mutableStateOf(false) }
-    val categoryOptions = listOf("Tümü", "Ana Yemek", "Salata", "Tatlı", "Çorba", "Fırın", "Kahvaltı", "Atıştırmalık", "Öğle Yemeği", "Brunch", "Akşam Yemeği", "Fit")
+    val categoryOptions = RecipeCategories.filters
     var timeFilter by remember { mutableIntStateOf(0) }
     var favoritesOnly by remember { mutableStateOf(false) }
     var sortOrder by remember { mutableStateOf("En yeni tarifler") }
@@ -76,7 +78,7 @@ fun CategoryRecipesScreen(
     val visible = recipes.filter { recipe ->
         val servings = numberFrom(recipe.servings)
         val minutes = numberFrom(recipe.preparationTime)
-        (selectedCategory == "Tümü" || recipe.category.trim().equals(selectedCategory.trim(), ignoreCase = true)) &&
+        (selectedCategory == "Tümü" || RecipeCategories.normalize(recipe.category) == selectedCategory) &&
             (query.isBlank() || recipe.name.contains(query.trim(), ignoreCase = true) ||
                 recipe.ingredients.contains(query.trim(), ignoreCase = true)) &&
             (servingFilter == "Tümü" ||
@@ -181,7 +183,7 @@ fun CategoryRecipesScreen(
                                 Text(recipe.name.uppercase(java.util.Locale.forLanguageTag("tr-TR")), fontWeight = FontWeight.Bold,
                                     color = Color(0xFF17110F), fontSize = 14.sp, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis)
-                                Text(recipe.category, color = Color(0xFFE6470C), fontWeight = FontWeight.Medium, fontSize = 11.sp,
+                                Text(RecipeCategories.normalize(recipe.category), color = Color(0xFFE6470C), fontWeight = FontWeight.Medium, fontSize = 11.sp,
                                     maxLines = 1)
                                 val engagement = engagements[recipe.id]
                                 Row(verticalAlignment = Alignment.CenterVertically) {

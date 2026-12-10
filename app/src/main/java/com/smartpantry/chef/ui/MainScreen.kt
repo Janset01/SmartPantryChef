@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import com.smartpantry.chef.data.AppDatabase
 import com.smartpantry.chef.data.RecipeViewEvent
@@ -74,6 +75,7 @@ fun MainScreen() {
     var showWeeklyPlanner by remember { mutableStateOf(false) }
     var exploreAllMode by remember { mutableIntStateOf(-1) }
     var selectedMenuCollection by remember { mutableStateOf<String?>(null) }
+    val menuStateHolder = rememberSaveableStateHolder()
     var showReceiptScanner by remember { mutableStateOf(false) }
     var showBarcodeScanner by remember { mutableStateOf(false) }
     var showPackageScanner by remember { mutableStateOf(false) }
@@ -265,11 +267,14 @@ fun MainScreen() {
                 }
 
                 selectedMenuCollection != null -> {
-                    ReadyMenusScreen(
-                        initialCollectionId = selectedMenuCollection!!,
-                        onBack = { selectedMenuCollection = null },
-                        onRecipeClick = { selectedRecipe = it }
-                    )
+                    val collectionId = selectedMenuCollection!!
+                    menuStateHolder.SaveableStateProvider(collectionId) {
+                        ReadyMenusScreen(
+                            initialCollectionId = collectionId,
+                            onBack = { selectedMenuCollection = null; menuStateHolder.removeState(collectionId) },
+                            onRecipeClick = { selectedRecipe = it }
+                        )
+                    }
                 }
 
                 exploreAllMode >= 0 -> {
@@ -378,7 +383,10 @@ fun MainScreen() {
                                 showPantrySuggestions = true
                             },
                             onSeeAll = { mode -> exploreAllMode = mode },
-                            onOpenReadyMenus = { collectionId -> selectedMenuCollection = collectionId }
+                            onOpenReadyMenus = { collectionId ->
+                                menuStateHolder.removeState(collectionId)
+                                selectedMenuCollection = collectionId
+                            }
                         )
 
                         2 -> AddRecipeScreen()

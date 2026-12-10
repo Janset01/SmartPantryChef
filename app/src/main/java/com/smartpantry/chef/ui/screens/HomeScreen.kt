@@ -1,5 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
+import com.smartpantry.chef.data.RecipeCategories
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.FlingBehavior
@@ -38,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -107,15 +110,14 @@ fun HomeScreen(
             searchSort = "En yeni"
         }
     }
-    val searchCategories = listOf("Tümü", "Ana Yemek", "Salata", "Tatlı", "Çorba",
-        "Fırın", "Kahvaltı", "Atıştırmalık", "Öğle Yemeği", "Brunch", "Akşam Yemeği", "Fit")
+    val searchCategories = RecipeCategories.filters
     val filteredHomeRecipes = remember(recipes, engagements, search, searchCategory, searchMaxMinutes, searchMinRating, searchSort) {
         val query = search.trim()
         val matched = recipes.filter { recipe ->
             (query.isEmpty() || recipe.name.contains(query, ignoreCase = true) ||
-                recipe.category.contains(query, ignoreCase = true) ||
+                RecipeCategories.normalize(recipe.category).contains(query, ignoreCase = true) ||
                 recipe.ingredients.contains(query, ignoreCase = true)) &&
-                (searchCategory == "Tümü" || recipe.category == searchCategory) &&
+                (searchCategory == "Tümü" || RecipeCategories.normalize(recipe.category) == searchCategory) &&
                 (searchMaxMinutes == 0 || (Regex("\\d+").find(recipe.preparationTime)?.value?.toIntOrNull()
                     ?: Int.MAX_VALUE) <= searchMaxMinutes) &&
                 (!searchMinRating || (engagements[recipe.id]?.averageRating ?: 0.0) >= 4.0)
@@ -361,35 +363,47 @@ fun HomeScreen(
                 Spacer(Modifier.height(7.dp))
         HomeSectionTitle("▦", "Kategorilere Göz At", "Tüm Kategoriler ›") { onCategoryClick("Tümü") }
         Spacer(Modifier.height(7.dp))
-        val categoryItems = listOf(
-            "Ana Yemek" to "🍲", "Salata" to "🥗", "Tatlı" to "🍰",
-            "Çorba" to "🥣", "Fırın" to "♨️", "Kahvaltı" to "🥐",
-            "Atıştırmalık" to "🍪", "Öğle Yemeği" to "🍛",
-            "Brunch" to "🥞", "Akşam Yemeği" to "🍽️", "Fit" to "🥑"
+        val categoryItems = RecipeCategories.all.zip(listOf("🍲", "🥐", "🥗", "🥣", "🍰", "🥨", "🥑", "🍛"))
+        val categoryCovers = remember {
+            val bytes = android.util.Base64.decode(homeCategoryAtlas, android.util.Base64.DEFAULT)
+            val atlas = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (atlas == null) emptyList() else (0 until 6).map { index ->
+                android.graphics.Bitmap.createBitmap(atlas, index * 48, 0, 48, 40).asImageBitmap()
+            }
+        }
+        val categoryColors = listOf(
+            Color(0xFFFFEACF), Color(0xFFFCE2DB), Color(0xFFFFDFC8),
+            Color(0xFFFBDCE3), Color(0xFFFFE0B9), Color(0xFFE3E7C7)
         )
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 5.dp, vertical = 2.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            categoryItems.forEach { (category, emoji) ->
+            categoryItems.forEachIndexed { index, (category, emoji) ->
                 Column(
-                    Modifier.width(57.dp)
-                        .shadow(2.dp, RoundedCornerShape(12.dp))
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFFFEDE2))
+                    Modifier.width(86.dp).height(100.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(categoryColors.getOrElse(index) { Color(0xFFFFEDE2) })
                         .clickable { onCategoryClick(category) }
-                        .padding(top = 6.dp, bottom = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                        .padding(horizontal = 3.dp, vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(emoji, fontSize = 23.sp, lineHeight = 26.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        category, fontSize = 9.sp, maxLines = 1,
+                    Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+                        val cover = categoryCovers.getOrNull(listOf(-1, 0, -1, 4, 3, -1, 5, -1)[index])
+                        if (cover != null) {
+                            Image(cover, "$category görseli",
+                                Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.Fit)
+                        } else {
+                            Text(emoji, fontSize = 28.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(category, fontSize = 10.sp, maxLines = 3, lineHeight = 11.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         fontWeight = FontWeight.ExtraBold, color = homeInk,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                        overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -690,7 +704,7 @@ fun HomeScreen(
                                 Text(recipe.name, color = homeInk, fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold, maxLines = 2,
                                     overflow = TextOverflow.Ellipsis)
-                                Text(recipe.category + " · " + recipe.preparationTime,
+                                Text(RecipeCategories.normalize(recipe.category) + " · " + recipe.preparationTime,
                                     color = homeMuted, fontSize = 12.sp)
                                 Text("★ " + String.format(java.util.Locale.US, "%.1f",
                                     engagements[recipe.id]?.averageRating ?: 0.0),
@@ -814,3 +828,6 @@ private fun HomeSectionTitle(icon: String, title: String, action: String, onActi
             fontWeight = FontWeight.Bold, color = homeOrange)
     }
 }
+
+// Six category illustrations cropped from the approved visual reference; offline asset.
+private const val homeCategoryAtlas = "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"

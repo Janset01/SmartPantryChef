@@ -5,7 +5,8 @@ import java.util.Locale
 data class RecipeIngredientInput(
     val name: String,
     val quantity: Double,
-    val unit: String
+    val unit: String,
+    val groupName: String = ""
 )
 
 internal fun normalizeRecipeIngredientName(
@@ -37,7 +38,7 @@ internal fun mergeRecipeIngredient(
         current.indexOfFirst { existing ->
             normalizeRecipeIngredientName(existing.name) ==
                     normalizeRecipeIngredientName(cleanIncoming.name) &&
-                    existing.unit.equals(
+                    existing.groupName == cleanIncoming.groupName && existing.unit.equals(
                         cleanIncoming.unit,
                         ignoreCase = true
                     )
@@ -105,3 +106,22 @@ internal fun recipeCoverImageUri(
             it.isNotBlank()
         }
 }
+
+internal val recipeUnits = listOf("Adet", "Gram", "Kilogram", "Mililitre", "Litre", "Su bardağı", "Çay bardağı", "Yemek kaşığı", "Tatlı kaşığı", "Çay kaşığı", "Fincan", "Paket", "Dilim", "Demet", "Tutam", "Damla", "Diş", "Kase", "Avuç", "Aldığı kadar", "İsteğe göre")
+internal fun parseRecipeAmount(value: String): Double? {
+    val parts = value.trim().replace(',', '.').split('/')
+    val amount = if (parts.size == 2) {
+        val a = parts[0].toDoubleOrNull() ?: return null
+        val b = parts[1].toDoubleOrNull() ?: return null
+        if (b <= 0) return null
+        a / b
+    } else value.trim().replace(',', '.').toDoubleOrNull() ?: return null
+    return amount.takeIf { it.isFinite() && it > 0 }
+}
+internal fun groupedIngredientText(items: List<RecipeIngredientInput>): String =
+    items.groupBy { it.groupName }.entries.joinToString("\n\n") { (group, rows) ->
+        (if (group.isBlank()) "" else "$group:\n") + rows.joinToString("\n") {
+            val amount = if (it.quantity % 1.0 == 0.0) it.quantity.toInt().toString() else it.quantity.toString()
+            if (it.unit in listOf("Aldığı kadar", "İsteğe göre")) "${it.unit} ${it.name}" else "$amount ${it.unit} ${it.name}"
+        }
+    }

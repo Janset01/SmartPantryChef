@@ -5,12 +5,13 @@ package com.smartpantry.chef.data
  * A recipe remains a single record in Room even when used in many menus.
  * These are starter examples, not a new recipe category or saved user plan.
  */
-data class MenuDish(val role: String, val recipeName: String)
+data class MenuDish(val role: String, val recipeName: String, val recipeId: Int? = null)
 
 data class ReadyMenu(
     val title: String,
     val detail: String,
-    val dishes: List<MenuDish>
+    val dishes: List<MenuDish>,
+    val stableId: String? = null
 )
 
 data class MenuCollection(
@@ -23,6 +24,8 @@ data class MenuCollection(
 
 object CuratedMenus {
     val collections = listOf(
+        MenuCollection("kahvalti", "Kahvaltı Çeşitleri", "Güne lezzetli başlangıç", "🍳", listOf(ReadyMenu("Kahvaltı Sofrası", "Kahvaltılık seçenekler", listOf(MenuDish("Kahvaltılık", "Menemen"), MenuDish("Hamur işleri", "Peynirli Krep"), MenuDish("Kahvaltılık", "Peynirli Tost"))))),
+        MenuCollection("aksam", "Akşam Yemeği", "Akşam sofralarına özel", "🍽️", listOf(ReadyMenu("Akşam Sofrası", "Birlikte sunulabilir", listOf(MenuDish("Çorba", "Mercimek Çorbası"), MenuDish("Ana yemek", "Tavuk Sote"), MenuDish("Yardımcı yemek", "Nohutlu Pirinç Pilavı"), MenuDish("Salata", "Çoban Salatası"))))),
         MenuCollection(
             "misafir", "Misafir Menüleri", "Birbiriyle uyumlu sofralar", "🍽️",
             listOf(
