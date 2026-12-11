@@ -1,7 +1,5 @@
 package com.smartpantry.chef.ui.screens
 
-import com.smartpantry.chef.data.RecipeCategories
-
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -34,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.RoomService
 import androidx.compose.material.icons.outlined.Restaurant
@@ -42,12 +39,7 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -116,11 +108,10 @@ fun ExploreScreen(
     var engagements by remember { mutableStateOf<Map<Int, RecipeEngagement>>(emptyMap()) }
     var search by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
-    var category by remember { mutableStateOf("Tümü") }
     var showAllRecommendations by remember { mutableStateOf(false) }
     var showAllPopular by remember { mutableStateOf(false) }
-    var ingredientMode by remember { mutableStateOf(false) }
-    var searchOpen by remember { mutableStateOf(true) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchFilters by remember { mutableStateOf(RecipeSearchFilters()) }
     var filterMenuOpen by remember { mutableStateOf(false) }
     var favoriteOnly by remember { mutableStateOf(false) }
     var savedOnly by remember { mutableStateOf(false) }
@@ -141,11 +132,7 @@ fun ExploreScreen(
     }
 
     val searched = recipes.filter {
-        (it.name.contains(search, ignoreCase = true) ||
-            RecipeCategories.normalize(it.category).contains(search, ignoreCase = true) ||
-            it.ingredients.contains(search, ignoreCase = true)) &&
-            (category == "Tümü" || RecipeCategories.normalize(it.category) == category) &&
-            (!(favoriteOnly || savedOnly) || engagements[it.id]?.isFavorite == true)
+        !(favoriteOnly || savedOnly) || engagements[it.id]?.isFavorite == true
     }
     val shown = when (tab) {
         0 -> searched.sortedWith(
@@ -166,7 +153,15 @@ fun ExploreScreen(
         engagements = engagements + (recipe.id to updated)
         scope.launch { database.recipeEngagementDao().upsert(updated) }
     }
-    val categories = RecipeCategories.filters
+    val searchResults = remember(recipes, engagements, search, searchFilters, favoriteOnly, savedOnly) {
+        searchRecipes(
+            recipes.filter { !(favoriteOnly || savedOnly) || engagements[it.id]?.isFavorite == true },
+            engagements, search, searchFilters
+        )
+    }
+    LaunchedEffect(search, searchOpen, searchFilters) {
+        if (searchOpen || searchFilters.isActive) exploreScroll.scrollTo(0)
+    }
     fun coverFor(name: String): Recipe? = recipes.firstOrNull {
         it.name.equals(name, ignoreCase = true) && !it.imageUri.isNullOrBlank()
     }
@@ -200,7 +195,7 @@ fun ExploreScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     BasicTextField(
-                        value = search, onValueChange = { search = it },
+                        value = search, onValueChange = { search = it; searchOpen = true },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         textStyle = androidx.compose.ui.text.TextStyle(
@@ -215,11 +210,11 @@ fun ExploreScreen(
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Search, contentDescription = null,
-                                    tint = exploreInk, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Search, contentDescription = "Tarif ara",
+                                    tint = exploreInk, modifier = Modifier.size(18.dp).clickable { searchOpen = true })
                                 Spacer(Modifier.width(7.dp))
                                 Box(Modifier.weight(1f)) {
-                                    if (search.isEmpty()) Text("Tarif, menü veya malzeme ara...",
+                                    if (search.isEmpty()) Text("Tarif, malzeme veya kategori ara...",
                                         fontSize = 12.sp, lineHeight = 16.sp, color = exploreMuted,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     inner()
@@ -227,39 +222,19 @@ fun ExploreScreen(
                             }
                         }
                     )
-                    Box {
-                        Box(
-                            Modifier.size(44.dp).clickable { filterMenuOpen = true },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
-                                .background(Color(0xFFFFF3E7))
-                                .border(1.dp, Color(0xFFF0DCC8), RoundedCornerShape(11.dp)),
-                                contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Tune, contentDescription = "Tarif filtreleri",
-                                    tint = exploreInk, modifier = Modifier.size(19.dp))
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = filterMenuOpen,
-                            onDismissRequest = { filterMenuOpen = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Tüm tarifler") },
-                                onClick = { category = "Tümü"; favoriteOnly = false; savedOnly = false; filterMenuOpen = false }
-                            )
-                            categories.drop(1).forEach { option ->
-                                DropdownMenuItem(text = { Text(option) }, onClick = {
-                                    category = option
-                                    filterMenuOpen = false
-                                })
-                            }
-                        }
-        
-                    }
+                    RecipeFilterButton(onClick = { filterMenuOpen = true })
                 }
             }
         }
+        if (searchOpen || searchFilters.isActive) {
+            RecipeSearchResults(
+                recipes = searchResults, engagements = engagements, filters = searchFilters,
+                onClose = { search = ""; searchOpen = false; searchFilters = RecipeSearchFilters() },
+                onEditFilters = { filterMenuOpen = true },
+                onRecipeClick = onRecipeClick,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+            )
+        } else {
         Spacer(Modifier.height(7.dp))
         Row(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -280,7 +255,6 @@ fun ExploreScreen(
                                     favoriteOnly = false
                                     savedOnly = false
                                     showAllRecommendations = false
-                                    category = "Tümü"
                                     search = ""
                                     tab = 0
                                     scope.launch { exploreScroll.animateScrollTo(0) }
@@ -291,12 +265,10 @@ fun ExploreScreen(
                                     favoriteOnly = !favoriteOnly
                                     savedOnly = false
                                     showAllRecommendations = false
-                                    category = "Tümü"
                                 }
                                 4 -> {
                                     savedOnly = !savedOnly
                                     favoriteOnly = false
-                                    category = "Tümü"
                                     search = ""
                                     tab = 0
                                     showAllRecommendations = false
@@ -432,6 +404,15 @@ fun ExploreScreen(
             )
         }
         Spacer(Modifier.height(30.dp))
+        }
+    }
+    if (filterMenuOpen) {
+        RecipeFilterDialog(
+            filters = searchFilters,
+            onChange = { searchFilters = it },
+            onDismiss = { filterMenuOpen = false },
+            onApply = { filterMenuOpen = false; searchOpen = true }
+        )
     }
 }
 
