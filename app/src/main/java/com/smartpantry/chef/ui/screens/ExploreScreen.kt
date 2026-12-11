@@ -463,7 +463,7 @@ private fun ExploreSpecialMenuCard(
 }
 
 @Composable
-private fun ExploreCookingPot(modifier: Modifier = Modifier) {
+internal fun RecipeCookingPot(modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height

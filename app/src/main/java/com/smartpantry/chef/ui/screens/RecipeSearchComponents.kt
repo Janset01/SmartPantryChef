@@ -1,15 +1,16 @@
 package com.smartpantry.chef.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,43 +137,71 @@ internal fun RecipeSearchResults(recipes: List<Recipe>, engagements: Map<Int, Re
             }
         }
         Spacer(Modifier.height(12.dp))
-        recipes.forEach { recipe ->
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                    .clickable { onRecipeClick(recipe) },
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(width = 104.dp, height = 96.dp)
-                            .background(Color(0xFFFFE2CE)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!recipe.imageUri.isNullOrBlank()) {
-                            Image(rememberAsyncImagePainter(recipe.imageUri), recipe.name,
-                                Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        } else Text("🍲", fontSize = 34.sp)
-                    }
-                    Column(Modifier.weight(1f).padding(12.dp)) {
-                        Text(recipe.name, color = searchInk, fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold, maxLines = 2,
-                            overflow = TextOverflow.Ellipsis)
-                        Text(RecipeCategories.normalize(recipe.category) + " · " + recipe.preparationTime,
-                            color = searchMuted, fontSize = 12.sp)
-                        Text("★ " + String.format(java.util.Locale.US, "%.1f",
-                            engagements[recipe.id]?.averageRating ?: 0.0),
-                            color = searchOrange, fontSize = 12.sp)
-                    }
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = searchOrange,
-                        modifier = Modifier.padding(end = 12.dp))
+        // Rows share the parent's scroll container; an odd final card keeps half width.
+        recipes.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { recipe ->
+                    RecipeSearchCard(recipe, engagements[recipe.id],
+                        onClick = { onRecipeClick(recipe) }, modifier = Modifier.weight(1f))
                 }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         if (recipes.isEmpty()) {
             Text("Bu arama ve filtrelerle eşleşen tarif bulunamadı.",
                 color = searchMuted, modifier = Modifier.padding(top = 24.dp))
+        }
+    }
+}
+
+@Composable
+private fun RecipeSearchCard(recipe: Recipe, engagement: RecipeEngagement?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Color(0xFFECD5C7)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFCF9)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.45f)
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFDABC), Color(0xFFFFEBDD)))),
+            contentAlignment = Alignment.Center) {
+            if (!recipe.imageUri.isNullOrBlank()) {
+                Image(rememberAsyncImagePainter(recipe.imageUri), contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    RecipeCookingPot(Modifier.size(64.dp))
+                    Text("Fotoğraf yok", color = searchMuted, fontSize = 10.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = .55f))
+                            .padding(horizontal = 10.dp, vertical = 2.dp))
+                }
+            }
+        }
+        Column(Modifier.padding(10.dp)) {
+            Text(recipe.name, color = searchInk, fontSize = 15.sp, lineHeight = 19.sp,
+                fontWeight = FontWeight.Bold, minLines = 2, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.AccessTime, contentDescription = null,
+                    tint = searchMuted, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(recipe.preparationTime, color = searchMuted, fontSize = 12.sp,
+                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(4.dp))
+                Box(Modifier.width(1.dp).height(14.dp).background(Color(0xFFECD5C7)))
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Default.Star, contentDescription = "Puan",
+                    tint = searchOrange, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(String.format(java.util.Locale.US, "%.1f", engagement?.averageRating ?: 0.0),
+                    color = searchInk, fontSize = 12.sp)
+            }
         }
     }
 }
