@@ -280,6 +280,12 @@ fun RecipeDetailScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                     Column(Modifier.padding(19.dp)) {
                         Text("🥬  Gerekli Malzemeler", color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        val equipmentItems = recipe.equipment.split("|").filter { it.isNotBlank() }
+                        if (equipmentItems.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Gerekli ekipmanlar: " + equipmentItems.joinToString(", "),
+                                color = ink, fontSize = 14.sp, lineHeight = 21.sp)
+                        }
                         Spacer(Modifier.height(12.dp))
                         recipe.ingredients.lines().filter { it.isNotBlank() }.forEachIndexed { index, line ->
                             var checked by remember(recipe.id, index) { mutableStateOf(false) }
