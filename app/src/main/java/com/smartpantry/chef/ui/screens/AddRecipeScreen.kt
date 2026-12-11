@@ -173,6 +173,8 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
             mutableStateListOf<Uri>()
         }
 
+    var coverImageUri by rememberSaveable { mutableStateOf<String?>(null) }
+
     var selectedVideoUri by remember {
         mutableStateOf<Uri?>(null)
     }
@@ -189,57 +191,20 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
             for(i in 0 until a.length()) { val x=a.getJSONObject(i); recipeIngredients.add(RecipeIngredientInput(x.getString("name"),x.getDouble("quantity"),x.getString("unit"),x.optString("group"))) }
             selectedImageUris.clear(); val images=j.optJSONArray("images") ?: JSONArray()
             for(i in 0 until images.length()) selectedImageUris.add(Uri.parse(images.getString(i)))
+            coverImageUri = j.optString("cover").takeIf { it.isNotBlank() }
+            if (!j.has("cover")) coverImageUri = selectedImageUris.firstOrNull()?.toString()
             selectedVideoUri=j.optString("video").takeIf { it.isNotBlank() }?.let(Uri::parse)
         }
     }
     fun draftJson(): JSONObject? {
-        if(finished || (recipeName.isBlank() && preparationTime.isBlank() && servings.isBlank() && instructions.isBlank() && recipeIngredients.isEmpty() && ingredientName.isBlank() && selectedImageUris.isEmpty() && selectedVideoUri==null && equipment.isBlank() && category==initialCategory)) return null
-        return JSONObject().put("kind","recipe").put("name",recipeName).put("step",step).put("category",category).put("time",preparationTime).put("servings",servings).put("instructions",instructions).put("equipment",equipment).put("ingredientName",ingredientName).put("ingredientQuantity",ingredientQuantity).put("ingredientUnit",ingredientUnit).put("ingredientGroup",ingredientGroup).put("ingredients",JSONArray().apply { recipeIngredients.forEach { put(JSONObject().put("name",it.name).put("quantity",it.quantity).put("unit",it.unit).put("group",it.groupName)) } }).put("images",JSONArray(selectedImageUris.map { it.toString() })).put("video",selectedVideoUri?.toString().orEmpty())
+        if(finished || (recipeName.isBlank() && preparationTime.isBlank() && servings.isBlank() && instructions.isBlank() && recipeIngredients.isEmpty() && ingredientName.isBlank() && selectedImageUris.isEmpty() && coverImageUri==null && selectedVideoUri==null && equipment.isBlank() && category==initialCategory)) return null
+        return JSONObject().put("kind","recipe").put("name",recipeName).put("step",step).put("category",category).put("time",preparationTime).put("servings",servings).put("instructions",instructions).put("equipment",equipment).put("ingredientName",ingredientName).put("ingredientQuantity",ingredientQuantity).put("ingredientUnit",ingredientUnit).put("ingredientGroup",ingredientGroup).put("ingredients",JSONArray().apply { recipeIngredients.forEach { put(JSONObject().put("name",it.name).put("quantity",it.quantity).put("unit",it.unit).put("group",it.groupName)) } }).put("cover",coverImageUri.orEmpty()).put("images",JSONArray(selectedImageUris.map { it.toString() })).put("video",selectedVideoUri?.toString().orEmpty())
     }
     DisposableEffect(draftId) {
         onDispose { draftJson()?.let { j -> val fresh= !prefs.contains(draftId); if(prefs.edit().putString(draftId,j.toString()).commit() && fresh) Toast.makeText(context,"Taslaklara kaydedildi",Toast.LENGTH_LONG).show() } }
     }
     androidx.activity.compose.BackHandler { onBack() }
     if(duplicate) androidx.compose.material3.AlertDialog(onDismissRequest={duplicate=false},title={Text("Bu tarifi daha önce eklediniz.")},text={Text("Aynı malzeme ve hazırlanış bilgilerine sahip tarif zaten tarif defterinizde bulunuyor.")},confirmButton={TextButton(onClick={duplicate=false}){Text("Geri dön")}})
-    val imagePickerLauncher =
-        rememberLauncherForActivityResult(
-            contract =
-                ActivityResultContracts.OpenMultipleDocuments()
-        ) { uris ->
-
-            val limitedUris =
-                uris.take(
-                    RecipeMedia.MAX_IMAGES
-                )
-
-            limitedUris.forEach { uri ->
-                try {
-                    context.contentResolver
-                        .takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        )
-                } catch (_: Exception) {
-                }
-            }
-
-            selectedImageUris.clear()
-            selectedImageUris.addAll(
-                limitedUris
-            )
-
-            if (
-                uris.size >
-                RecipeMedia.MAX_IMAGES
-            ) {
-                Toast.makeText(
-                    context,
-                    "En fazla 10 fotoğraf seçebilirsin.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-
     val videoPickerLauncher =
         rememberLauncherForActivityResult(
             contract =
@@ -930,7 +895,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
 
                 Text(
                     text =
-                        "Malzemelerin toplu hali, karıştırma, pişirme veya servis gibi istediğin aşamalardan en fazla 10 fotoğraf ve 1 video ekleyebilirsin.",
+                        "Bitmiş yemek için bir kapak fotoğrafı; hazırlık ve pişirme aşamalarından en fazla 10 fotoğraf ve 1 video ekleyebilirsin.",
                     fontSize = 13.sp,
                     color = Color(0xFF8B776B)
                 )
@@ -940,26 +905,15 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                         Modifier.height(12.dp)
                 )
 
-                repeat(maxOf(2, (selectedImageUris.size + 2) / 3)) { row ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        repeat(3) { col ->
-                            val index = row * 3 + col
-                            Card(onClick = { imagePickerLauncher.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f).height(108.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDCC8B5)), colors = CardDefaults.cardColors(containerColor = recipeCream)) {
-                                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                    if (index < selectedImageUris.size) {
-                                        Image(rememberAsyncImagePainter(selectedImageUris[index]), "Tarif fotoğrafı", Modifier.fillMaxWidth().height(82.dp), contentScale = ContentScale.Crop)
-                                        if (index == 0) Text("Kapak fotoğrafı", fontSize = 10.sp, color = recipeOrange)
-                                    } else {
-                                        Text("+", color = recipeOrange, fontSize = 24.sp)
-                                        Text("${index + 1}. fotoğraf", fontSize = 10.sp)
-                                    }
-                                }
-                            }
-                        }
+                RecipePhotoEditor(
+                    coverUri = coverImageUri,
+                    imageUris = selectedImageUris.map { it.toString() },
+                    onCoverChange = { coverImageUri = it },
+                    onImagesChange = { images ->
+                        selectedImageUris.clear()
+                        selectedImageUris.addAll(images.map(Uri::parse))
                     }
-                }
-                TextButton(onClick = { imagePickerLauncher.launch(arrayOf("image/*")) }) { Text("+ Daha fazla ekle") }
-                TextButton(onClick = { selectedImageUris.clear() }) { Text("Fotoğrafları temizle") }
+                )
                 OutlinedButton(
                     onClick = {
                         videoPickerLauncher.launch(
@@ -1102,10 +1056,8 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                             ingredientsText,
                         instructions =
                             instructions.trim(),
-                        imageUri =
-                            selectedImageUris
-                                .firstOrNull()
-                                ?.toString()
+                        imageUri = coverImageUri,
+                        equipment = equipment
                     )
 
                 scope.launch {
@@ -1224,6 +1176,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
 
                         selectedImageUris.clear()
                         selectedVideoUri = null
+                        coverImageUri = null
                         finished = true
                         prefs.edit().remove(draftId).apply()
                         if(onSaved != null) onSaved.invoke(savedRecipeId) else onBack()

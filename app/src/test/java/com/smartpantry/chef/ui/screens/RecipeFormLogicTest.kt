@@ -143,21 +143,29 @@ class RecipeFormLogicTest {
     }
 
     @Test
-    fun firstRecipeImage_isCoverImage() {
-        assertEquals(
-            "image-1",
-            recipeCoverImageUri(
-                listOf(
-                    "image-1",
-                    "image-2"
-                )
-            )
-        )
+    fun sixSuccessiveSelections_preserveAllPreparationImages() {
+        var images = emptyList<String>()
+        repeat(6) { images = selectPreparationImage(images, it, "image-${it + 1}") }
+        assertEquals((1..6).map { "image-$it" }, images)
+    }
 
-        assertNull(
-            recipeCoverImageUri(
-                emptyList()
-            )
-        )
+    @Test
+    fun replacingSecondImage_preservesOtherSlots() {
+        assertEquals(listOf("first", "replacement", "third"),
+            selectPreparationImage(listOf("first", "second", "third"), 1, "replacement"))
+    }
+
+    @Test
+    fun cancelledOrDuplicateSelection_preservesGallery() {
+        val images = listOf("first", "second")
+        assertEquals(images, selectPreparationImage(images, 1, ""))
+        assertEquals(images, selectPreparationImage(images, 1, "first"))
+        assertEquals(images, mergeRecipeImageUris(images, emptyList()))
+    }
+
+    @Test
+    fun preparationImages_neverExceedTenSlots() {
+        val images = (1..10).map { "image-$it" }
+        assertEquals(images, selectPreparationImage(images, 10, "eleventh"))
     }
 }

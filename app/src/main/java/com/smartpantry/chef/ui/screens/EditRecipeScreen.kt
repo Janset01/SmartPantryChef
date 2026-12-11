@@ -145,6 +145,8 @@ fun EditRecipeScreen(
             mutableStateListOf<String>()
         }
 
+    var coverImageUri by rememberSaveable(recipe.id) { mutableStateOf(recipe.imageUri) }
+
     var selectedVideoUri by remember {
         mutableStateOf<String?>(null)
     }
@@ -152,62 +154,6 @@ fun EditRecipeScreen(
     var mediaLoaded by remember {
         mutableStateOf(false)
     }
-
-    val imagePickerLauncher =
-        rememberLauncherForActivityResult(
-            contract =
-                ActivityResultContracts.OpenMultipleDocuments()
-        ) { uris ->
-
-            val incomingUris =
-                uris.map { uri ->
-
-                    try {
-                        context.contentResolver
-                            .takePersistableUriPermission(
-                                uri,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION
-                            )
-                    } catch (_: Exception) {
-                    }
-
-                    uri.toString()
-                }
-
-            val merged =
-                mergeRecipeImageUris(
-                    current =
-                        selectedImageUris.toList(),
-                    incoming =
-                        incomingUris,
-                    maxImages =
-                        RecipeMedia.MAX_IMAGES
-                )
-
-            val rejectedCount =
-                (selectedImageUris.size +
-                        incomingUris
-                            .filter {
-                                it !in selectedImageUris
-                            }
-                            .distinct()
-                            .size -
-                        merged.size)
-                    .coerceAtLeast(0)
-
-            selectedImageUris.clear()
-            selectedImageUris.addAll(
-                merged
-            )
-
-            if (rejectedCount > 0) {
-                Toast.makeText(
-                    context,
-                    "En fazla 10 fotoğraf ekleyebilirsin.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
 
     val videoPickerLauncher =
         rememberLauncherForActivityResult(
@@ -277,12 +223,6 @@ fun EditRecipeScreen(
                 savedImages.take(
                     RecipeMedia.MAX_IMAGES
                 )
-            )
-        } else if (
-            !recipe.imageUri.isNullOrBlank()
-        ) {
-            selectedImageUris.add(
-                recipe.imageUri
             )
         }
 
@@ -900,149 +840,14 @@ fun EditRecipeScreen(
 
                 } else {
 
-                    OutlinedButton(
-                        onClick = {
-                            imagePickerLauncher
-                                .launch(
-                                    arrayOf(
-                                        "image/*"
-                                    )
-                                )
-                        },
-                        enabled =
-                            selectedImageUris.size <
-                                    RecipeMedia.MAX_IMAGES,
-                        modifier =
-                            Modifier.fillMaxWidth()
-                    ) {
-
-                        Text(
-                            text =
-                                "📷 Fotoğraf Ekle (" +
-                                        selectedImageUris.size +
-                                        "/10)"
-                        )
-                    }
-
-                    if (
-                        selectedImageUris
-                            .isNotEmpty()
-                    ) {
-
-                        Spacer(
-                            modifier =
-                                Modifier.height(12.dp)
-                        )
-
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(
-                                        rememberScrollState()
-                                    ),
-                            horizontalArrangement =
-                                Arrangement.spacedBy(
-                                    10.dp
-                                )
-                        ) {
-
-                            selectedImageUris
-                                .forEachIndexed {
-                                        index,
-                                        uri ->
-
-                                    Card(
-                                        modifier =
-                                            Modifier.width(
-                                                170.dp
-                                            ),
-                                        shape =
-                                            RoundedCornerShape(
-                                                16.dp
-                                            )
-                                    ) {
-
-                                        Column {
-
-                                            Image(
-                                                painter =
-                                                    rememberAsyncImagePainter(
-                                                        uri
-                                                    ),
-                                                contentDescription =
-                                                    "Tarif fotoğrafı " +
-                                                            (index + 1),
-                                                modifier =
-                                                    Modifier
-                                                        .fillMaxWidth()
-                                                        .height(
-                                                            125.dp
-                                                        ),
-                                                contentScale =
-                                                    ContentScale.Crop
-                                            )
-
-                                            Text(
-                                                text =
-                                                    if (
-                                                        index == 0
-                                                    ) {
-                                                        "Kapak fotoğrafı"
-                                                    } else {
-                                                        (index + 1)
-                                                            .toString() +
-                                                                ". fotoğraf"
-                                                    },
-                                                modifier =
-                                                    Modifier.padding(
-                                                        horizontal =
-                                                            10.dp,
-                                                        vertical =
-                                                            6.dp
-                                                    ),
-                                                fontSize =
-                                                    12.sp,
-                                                color =
-                                                    Color.Gray
-                                            )
-
-                                            TextButton(
-                                                onClick = {
-                                                    selectedImageUris
-                                                        .removeAt(
-                                                            index
-                                                        )
-                                                },
-                                                modifier =
-                                                    Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(
-                                                    "🗑️ Fotoğrafı Sil"
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                    RecipePhotoEditor(
+                        coverUri = coverImageUri,
+                        imageUris = selectedImageUris.toList(),
+                        onCoverChange = { coverImageUri = it },
+                        onImagesChange = { images ->
+                            selectedImageUris.clear()
+                            selectedImageUris.addAll(images)
                         }
-                    } else {
-
-                        Spacer(
-                            modifier =
-                                Modifier.height(8.dp)
-                        )
-
-                        Text(
-                            text =
-                                "Bu tarifte fotoğraf yok.",
-                            fontSize = 13.sp,
-                            color = Color.Gray
-                        )
-                    }
-
-                    Spacer(
-                        modifier =
-                            Modifier.height(14.dp)
                     )
 
                     OutlinedButton(
@@ -1199,10 +1004,7 @@ fun EditRecipeScreen(
                             ingredientsText,
                         instructions =
                             instructions.trim(),
-                        imageUri =
-                            recipeCoverImageUri(
-                                selectedImageUris
-                            )
+                        imageUri = coverImageUri
                     )
 
                 scope.launch {

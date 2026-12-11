@@ -98,13 +98,14 @@ internal fun mergeRecipeImageUris(
         .take(maxImages)
 }
 
-internal fun recipeCoverImageUri(
-    imageUris: List<String>
-): String? {
-    return imageUris
-        .firstOrNull {
-            it.isNotBlank()
-        }
+internal fun selectPreparationImage(current: List<String>, index: Int, uri: String): List<String> {
+    if (uri.isBlank() || index < 0 || index >= 10) return current
+    // Selecting a new file in a filled slot replaces only that slot.
+    // Empty slots append; cancellation never changes the gallery.
+    if (uri in current && current.getOrNull(index) != uri) return current
+    return current.toMutableList().apply {
+        if (index < size) set(index, uri) else if (size < 10) add(uri)
+    }
 }
 
 internal val recipeUnits = listOf("Adet", "Gram", "Kilogram", "Mililitre", "Litre", "Su bardağı", "Çay bardağı", "Yemek kaşığı", "Tatlı kaşığı", "Çay kaşığı", "Fincan", "Paket", "Dilim", "Demet", "Tutam", "Damla", "Diş", "Kase", "Avuç", "Aldığı kadar", "İsteğe göre")
