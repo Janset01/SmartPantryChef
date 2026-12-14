@@ -30,6 +30,27 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
+      - name: Configure app backend from Actions secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          keys = ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY")
+          values = {key: os.environ.get(key, "") for key in keys}
+          if any(values.values()) and not all(values.values()):
+              raise SystemExit("Both Supabase build settings must be configured together.")
+          if all(values.values()):
+              if any("\n" in value or "\r" in value for value in values.values()):
+                  raise SystemExit("Supabase build settings must be single-line values.")
+              Path("local.properties").write_text(
+                  "".join(f"{key}={value}\n" for key, value in values.items())
+              )
+          PY
+
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
 
@@ -52,6 +73,7 @@ jobs:
               "repository": os.environ["GITHUB_REPOSITORY"],
               "commit": os.environ["GITHUB_SHA"],
               "ref": os.environ["GITHUB_REF"],
+              "backend_configured": (Path(os.environ["GITHUB_WORKSPACE"]) / "local.properties").exists(),
               "built_at_utc": datetime.datetime.fromtimestamp(
                   apk.stat().st_mtime, datetime.timezone.utc
               ).isoformat(),
