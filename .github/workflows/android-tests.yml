@@ -2,9 +2,13 @@ name: Android tests
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, fix/home-explore-search-filters ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   unit-tests:
@@ -32,10 +36,41 @@ jobs:
       - name: Build installable debug APK
         run: ./gradlew assembleDebug
 
+      - name: Record APK build provenance
+        working-directory: app/build/outputs/apk/debug
+        run: |
+          sha256sum app-debug.apk > SHA256SUMS.txt
+          python3 - <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          apk = Path("app-debug.apk")
+          metadata = {
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "commit": os.environ["GITHUB_SHA"],
+              "ref": os.environ["GITHUB_REF"],
+              "built_at_utc": datetime.datetime.fromtimestamp(
+                  apk.stat().st_mtime, datetime.timezone.utc
+              ).isoformat(),
+              "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+              "run_url": (
+                  f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+                  f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+              ),
+          }
+          Path("build-info.json").write_text(json.dumps(metadata, indent=2) + "\n")
+          PY
+
       - name: Upload phone test APK
         uses: actions/upload-artifact@v4
         with:
-          name: SmartPantryChef-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: SmartPantryChef-debug-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/build-info.json
+            app/build/outputs/apk/debug/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
