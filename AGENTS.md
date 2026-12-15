@@ -22,7 +22,7 @@ Repository: `Janset01/SmartPantryChef`. Use the local Git and GitHub CLI command
 - Keep each completed update in a new commit; do not amend or force-push unless explicitly requested.
 - Preserve unrelated user changes. Do not commit credentials, local machine configuration, or generated build artifacts.
 - Verify the push by comparing the local commit ID with the origin tracking branch on GitHub.
-- Report the changes, test results, changed files, branch, commit ID, push verification and a `git pull --ff-only origin <working-branch>` command, stating that it must be run while on that same branch.
+- Report the changes, test results, changed files, branch, commit ID and push verification. Handle Git synchronization directly; do not give the user a git pull command.
 - If checks or pushing fail, explain the issue and do not claim synchronization succeeded.
 - This standing authorization covers committing and pushing updates; merging into another branch or deploying is a separate action unless requested.
 - Do not merge into `main`, discard existing changes, or force-push without explicit authorization for that action.
