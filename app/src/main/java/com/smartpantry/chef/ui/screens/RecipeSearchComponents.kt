@@ -1,7 +1,5 @@
 package com.smartpantry.chef.ui.screens
 
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -223,39 +221,39 @@ internal fun RecipeFilterButton(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun RecipeSearchBar(query: String, onQueryChange: (String) -> Unit, onSearch: () -> Unit, onFilter: () -> Unit, modifier: Modifier = Modifier) {
-                Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    BasicTextField(
-                        value = query, onValueChange = onQueryChange,
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            color = Color(0xFF241712), fontSize = 12.sp, lineHeight = 16.sp),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFFD94A12)),
-                        decorationBox = { inner ->
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFFFFFCF9))
-                                    .border(1.dp, Color(0xFFE8D7C8), RoundedCornerShape(16.dp))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = "Tarif ara",
-                                    tint = Color(0xFF241712), modifier = Modifier.size(18.dp).clickable { onSearch() })
-                                Spacer(Modifier.width(7.dp))
-                                Box(Modifier.weight(1f)) {
-                                    if (query.isEmpty()) Text("Tarif, malzeme veya kategori ara...",
-                                        fontSize = 12.sp, lineHeight = 16.sp, color = Color(0xFF514039),
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    inner()
-                                }
-                            }
-                        }
-                    )
-                    RecipeFilterButton(onClick = onFilter)
+internal fun RecipeSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onFilter: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier.fillMaxWidth().height(52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.weight(1f).height(52.dp),
+            placeholder = { Text("Tarif, malzeme veya kategori ara...", fontSize = 13.sp) },
+            leadingIcon = {
+                IconButton(onClick = onSearch) {
+                    Icon(Icons.Default.Search, "Tarif ara", tint = searchMuted)
                 }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
+                focusedBorderColor = searchOrange,
+                unfocusedBorderColor = Color(0xFFECD5C7)
+            )
+        )
+        RecipeFilterButton(onClick = onFilter)
+    }
 }
 
 internal val recipeSearchFiltersSaver = androidx.compose.runtime.saveable.listSaver<RecipeSearchFilters, Any>(
