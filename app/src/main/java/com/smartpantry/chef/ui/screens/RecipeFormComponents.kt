@@ -7,6 +7,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,17 +22,21 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.rememberAsyncImagePainter
 
 @Composable
-internal fun GroupedIngredientEditor(items: List<RecipeIngredientInput>, onRemove: (Int) -> Unit) {
+internal fun GroupedIngredientEditor(items: List<RecipeIngredientInput>, onMove: ((Int, Int) -> Unit)? = null, onRemove: (Int) -> Unit) {
     ingredientGroups(items).forEach { (title, rows) ->
         if (title.isNotBlank() || items.any { it.groupName.isNotBlank() }) {
             Text(title.ifBlank { "Diğer malzemeler" }, Modifier.padding(top = 12.dp, bottom = 4.dp),
                 fontWeight = FontWeight.Bold)
         }
-        rows.forEach { row ->
+        rows.forEachIndexed { position, row ->
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F6F3))) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(ingredientDisplayText(row.value), Modifier.weight(1f))
+                    if (onMove != null) {
+                        TextButton(onClick = { onMove(row.index, rows[position - 1].index) }, enabled = position > 0, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("↑") }
+                        TextButton(onClick = { onMove(row.index, rows[position + 1].index) }, enabled = position < rows.lastIndex, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("↓") }
+                    }
                     TextButton(onClick = { onRemove(row.index) }) { Text("Sil") }
                 }
             }
@@ -53,6 +59,22 @@ internal fun RecipeInstructionsField(value: String, onValueChange: (String) -> U
         label = { Text("Hazırlanışı") },
         visualTransformation = instructionNumbering,
         shape = RoundedCornerShape(16.dp))
+    val steps = recipeInstructionLines(value)
+    if (steps.size > 1) {
+        var expanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Sıralamayı kapat" else "Adımları sırala") }
+        if (expanded) steps.forEachIndexed { index, line ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${index + 1}. $line", Modifier.weight(1f))
+                TextButton(enabled = index > 0, onClick = {
+                    onValueChange(steps.toMutableList().apply { add(index - 1, removeAt(index)) }.joinToString("\n"))
+                }) { Text("↑") }
+                TextButton(enabled = index < steps.lastIndex, onClick = {
+                    onValueChange(steps.toMutableList().apply { add(index + 1, removeAt(index)) }.joinToString("\n"))
+                }) { Text("↓") }
+            }
+        }
+    }
 }
 
 @Composable

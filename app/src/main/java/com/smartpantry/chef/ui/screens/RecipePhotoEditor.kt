@@ -103,6 +103,10 @@ internal fun RecipePhotoEditor(
                             }
                         }
                         if (index < imageUris.size) {
+                            Row(horizontalArrangement = Arrangement.Center) {
+                                TextButton(enabled = index > 0, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp), onClick = { onImagesChange(imageUris.toMutableList().apply { add(index - 1, removeAt(index)) }) }) { Text("←") }
+                                TextButton(enabled = index < imageUris.lastIndex, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp), onClick = { onImagesChange(imageUris.toMutableList().apply { add(index + 1, removeAt(index)) }) }) { Text("→") }
+                            }
                             TextButton(onClick = { onImagesChange(imageUris.filterIndexed { i, _ -> i != index }) }) { Text("${index + 1}. sil", fontSize = 11.sp) }
                         }
                     }

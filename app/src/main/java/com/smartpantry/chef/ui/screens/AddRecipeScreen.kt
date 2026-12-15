@@ -767,7 +767,11 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                             Modifier.height(8.dp)
                     )
 
-                    GroupedIngredientEditor(recipeIngredients) { recipeIngredients.removeAt(it) }
+                    GroupedIngredientEditor(recipeIngredients, onMove = { from, to ->
+                        val item = recipeIngredients[from]
+                        recipeIngredients[from] = recipeIngredients[to]
+                        recipeIngredients[to] = item
+                    }) { recipeIngredients.removeAt(it) }
                 }
 
                 Spacer(
