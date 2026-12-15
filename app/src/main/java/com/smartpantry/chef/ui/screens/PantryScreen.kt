@@ -230,11 +230,13 @@ fun PantryScreen(
                     "${removedNames.joinToString(", ")} süresi dolduğu için buzdolabından çıkarıldı."
                 }
 
-            Toast.makeText(
-                context,
-                message,
-                Toast.LENGTH_LONG
-            ).show()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                Toast.makeText(
+                    context,
+                    message,
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 

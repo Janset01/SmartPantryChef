@@ -1,6 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
 import android.content.Context
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -107,12 +108,15 @@ private fun addMenuToPlan(context: Context, menu: KitchenMenu, date: LocalDate) 
 
 @Composable
 fun ProfessionalKitchenScreen(initialSection: Int, onBack: () -> Unit, onOpenPlanner: () -> Unit) {
-    var section by remember { mutableIntStateOf(initialSection.coerceIn(0, 2)) }
-    var recipeDetail by remember { mutableStateOf<KitchenRecipe?>(null) }
-    var tipDetail by remember { mutableStateOf<KitchenTip?>(null) }
-    var menuDetail by remember { mutableStateOf<KitchenMenu?>(null) }
-    var search by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Tümü") }
+    var section by rememberSaveable { mutableIntStateOf(initialSection.coerceIn(0, 2)) }
+    var recipeId by rememberSaveable { mutableStateOf<String?>(null) }
+    val recipeDetail = chefRecipes.firstOrNull { it.id == recipeId }
+    var tipId by rememberSaveable { mutableStateOf<String?>(null) }
+    val tipDetail = chefTips.firstOrNull { it.id == tipId }
+    var menuId by rememberSaveable { mutableStateOf<String?>(null) }
+    val menuDetail = chefMenus.firstOrNull { it.id == menuId }
+    var search by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("Tümü") }
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("professional_kitchen_saved_v1", Context.MODE_PRIVATE) }
     var saved by remember { mutableStateOf(prefs.getStringSet("saved", emptySet())?.toSet() ?: emptySet()) }
@@ -122,17 +126,19 @@ fun ProfessionalKitchenScreen(initialSection: Int, onBack: () -> Unit, onOpenPla
         saved = next
         prefs.edit().putStringSet("saved", next).apply()
     }
+    val goBack: () -> Unit = {
+        when {
+            recipeId != null -> recipeId = null
+            tipId != null -> tipId = null
+            menuId != null -> menuId = null
+            else -> onBack()
+        }
+    }
+    androidx.activity.compose.BackHandler(onBack = goBack)
     Column(Modifier.fillMaxSize().background(kitchenCream)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
-                when {
-                    recipeDetail != null -> recipeDetail = null
-                    tipDetail != null -> tipDetail = null
-                    menuDetail != null -> menuDetail = null
-                    else -> onBack()
-                }
-            }) { Icon(Icons.Default.ArrowBack, "Geri", tint = kitchenInk) }
+            IconButton(onClick = goBack) { Icon(Icons.Default.ArrowBack, "Geri", tint = kitchenInk) }
             Text(when { recipeDetail != null -> "Tarif Detayı"; tipDetail != null -> "Mutfak İpucu"; menuDetail != null -> "Menü Detayı"; else -> "Profesyonel Mutfaktan" },
                 fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, color = kitchenInk)
         }
@@ -222,7 +228,7 @@ fun ProfessionalKitchenScreen(initialSection: Int, onBack: () -> Unit, onOpenPla
                     items(chefRecipes.filter { (category == "Tümü" || it.category == category) &&
                         it.title.contains(search, ignoreCase = true) }) { recipe ->
                         KitchenListCard(recipe.emoji, recipe.title, "${recipe.difficulty} • ${recipe.minutes} dk • ${recipe.servings} kişilik",
-                            recipe.id in saved, { toggle(recipe.id) }, { recipeDetail = recipe })
+                            recipe.id in saved, { toggle(recipe.id) }, { recipeId = recipe.id })
                     }
                 }
                 1 -> {
@@ -232,7 +238,7 @@ fun ProfessionalKitchenScreen(initialSection: Int, onBack: () -> Unit, onOpenPla
                     }
                     items(chefTips) { tip ->
                         KitchenListCard(tip.emoji, tip.title, tip.explanation,
-                            tip.id in saved, { toggle(tip.id) }, { tipDetail = tip })
+                            tip.id in saved, { toggle(tip.id) }, { tipId = tip.id })
                     }
                 }
                 else -> {
@@ -243,7 +249,7 @@ fun ProfessionalKitchenScreen(initialSection: Int, onBack: () -> Unit, onOpenPla
                     items(chefMenus) { menu ->
                         KitchenListCard(menu.emoji, menu.name,
                             "${menu.dishes.size} tabak • Yaklaşık ${menu.minutes} dk",
-                            menu.id in saved, { toggle(menu.id) }, { menuDetail = menu; message = "" })
+                            menu.id in saved, { toggle(menu.id) }, { menuId = menu.id; message = "" })
                     }
                 }
             }

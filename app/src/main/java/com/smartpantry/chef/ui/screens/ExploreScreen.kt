@@ -1,5 +1,6 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -106,15 +107,18 @@ fun ExploreScreen(
     val scope = rememberCoroutineScope()
     var recipes by remember { mutableStateOf<List<Recipe>>(emptyList()) }
     var engagements by remember { mutableStateOf<Map<Int, RecipeEngagement>>(emptyMap()) }
-    var search by remember { mutableStateOf("") }
+    var search by rememberSaveable { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
     var showAllRecommendations by remember { mutableStateOf(false) }
     var showAllPopular by remember { mutableStateOf(false) }
-    var searchOpen by remember { mutableStateOf(false) }
-    var searchFilters by remember { mutableStateOf(RecipeSearchFilters()) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchFilters by rememberSaveable(stateSaver = recipeSearchFiltersSaver) { mutableStateOf(RecipeSearchFilters()) }
     var filterMenuOpen by remember { mutableStateOf(false) }
-    var favoriteOnly by remember { mutableStateOf(false) }
-    var savedOnly by remember { mutableStateOf(false) }
+    var favoriteOnly by rememberSaveable { mutableStateOf(false) }
+    var savedOnly by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = searchOpen || searchFilters.isActive) {
+        search = ""; searchOpen = false; searchFilters = RecipeSearchFilters()
+    }
     val exploreScroll = rememberScrollState()
     var searchHistory by remember { mutableStateOf(SearchHistoryStore.counts(context)) }
     val hasDemo = remember(context) { context.getSharedPreferences("smartpantry_demo_v1", android.content.Context.MODE_PRIVATE).getBoolean("installed",false) }
@@ -192,38 +196,8 @@ fun ExploreScreen(
                     fontSize = 11.sp, lineHeight = 14.sp, color = exploreInk,
                     modifier = Modifier.fillMaxWidth(0.78f).padding(top = 1.dp))
                 Spacer(Modifier.height(7.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    BasicTextField(
-                        value = search, onValueChange = { search = it; searchOpen = true },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            color = exploreInk, fontSize = 12.sp, lineHeight = 16.sp),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(exploreGreen),
-                        decorationBox = { inner ->
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFFFFFCF9))
-                                    .border(1.dp, Color(0xFFE8D7C8), RoundedCornerShape(16.dp))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = "Tarif ara",
-                                    tint = exploreInk, modifier = Modifier.size(18.dp).clickable { searchOpen = true })
-                                Spacer(Modifier.width(7.dp))
-                                Box(Modifier.weight(1f)) {
-                                    if (search.isEmpty()) Text("Tarif, malzeme veya kategori ara...",
-                                        fontSize = 12.sp, lineHeight = 16.sp, color = exploreMuted,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    inner()
-                                }
-                            }
-                        }
-                    )
-                    RecipeFilterButton(onClick = { filterMenuOpen = true })
-                }
+                RecipeSearchBar(search, { search = it; searchOpen = true },
+                    { searchOpen = true }, { filterMenuOpen = true })
             }
         }
         if (searchOpen || searchFilters.isActive) {

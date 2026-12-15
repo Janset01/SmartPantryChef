@@ -31,14 +31,15 @@ internal fun mergeRecipeIngredient(
     val cleanIncoming =
         incoming.copy(
             name = incoming.name.trim(),
-            unit = incoming.unit.trim()
+            unit = incoming.unit.trim(),
+            groupName = cleanIngredientGroup(incoming.groupName)
         )
 
     val existingIndex =
         current.indexOfFirst { existing ->
             normalizeRecipeIngredientName(existing.name) ==
                     normalizeRecipeIngredientName(cleanIncoming.name) &&
-                    existing.groupName == cleanIncoming.groupName && existing.unit.equals(
+                    ingredientGroupKey(existing.groupName) == ingredientGroupKey(cleanIncoming.groupName) && existing.unit.equals(
                         cleanIncoming.unit,
                         ignoreCase = true
                     )
@@ -119,10 +120,63 @@ internal fun parseRecipeAmount(value: String): Double? {
     } else value.trim().replace(',', '.').toDoubleOrNull() ?: return null
     return amount.takeIf { it.isFinite() && it > 0 }
 }
-internal fun groupedIngredientText(items: List<RecipeIngredientInput>): String =
-    items.groupBy { it.groupName }.entries.joinToString("\n\n") { (group, rows) ->
-        (if (group.isBlank()) "" else "$group:\n") + rows.joinToString("\n") {
-            val amount = if (it.quantity % 1.0 == 0.0) it.quantity.toInt().toString() else it.quantity.toString()
-            if (it.unit in listOf("Aldığı kadar", "İsteğe göre")) "${it.unit} ${it.name}" else "$amount ${it.unit} ${it.name}"
-        }
+internal fun cleanIngredientGroup(value: String): String = value.trim().replace(Regex("\\s+"), " ")
+private fun ingredientGroupKey(value: String) = cleanIngredientGroup(value).lowercase(Locale.forLanguageTag("tr-TR"))
+
+internal fun ingredientGroups(items: List<RecipeIngredientInput>): List<Pair<String, List<IndexedValue<RecipeIngredientInput>>>> =
+    items.withIndex().groupBy { ingredientGroupKey(it.value.groupName) }.values.map { rows ->
+        cleanIngredientGroup(rows.first().value.groupName) to rows
     }
+
+internal fun ingredientDisplayText(item: RecipeIngredientInput): String {
+    val amount = if (item.quantity % 1.0 == 0.0) item.quantity.toLong().toString() else item.quantity.toString()
+    return if (item.unit in listOf("Aldığı kadar", "İsteğe göre")) "${item.unit} ${item.name}"
+    else "$amount ${item.unit} ${item.name}"
+}
+
+internal fun groupedIngredientText(items: List<RecipeIngredientInput>): String =
+    ingredientGroups(items).joinToString("\n\n") { (group, rows) ->
+        (if (group.isBlank()) "" else "$group:\n") + rows.joinToString("\n") { ingredientDisplayText(it.value) }
+    }
+
+internal data class IngredientDisplaySection(val title: String, val lines: List<String>)
+internal fun ingredientDisplaySections(items: List<RecipeIngredientInput>, legacyText: String = ""): List<IngredientDisplaySection> {
+    if (items.isNotEmpty()) return ingredientGroups(items).map { (title, rows) ->
+        IngredientDisplaySection(title.ifBlank {
+            if (items.any { it.groupName.isNotBlank() }) "Diğer malzemeler" else ""
+        }, rows.map { ingredientDisplayText(it.value) })
+    }
+    val sections = mutableListOf<IngredientDisplaySection>()
+    var title = ""
+    val lines = mutableListOf<String>()
+    fun flush() { if (lines.isNotEmpty()) sections.add(IngredientDisplaySection(title, lines.toList())); lines.clear() }
+    legacyText.lines().map(String::trim).filter(String::isNotEmpty).forEach { line ->
+        if (line.endsWith(":")) { flush(); title = line.dropLast(1).trim() } else lines.add(line)
+    }
+    flush()
+    return sections.map { section ->
+        if (section.title.isBlank() && sections.any { it.title.isNotBlank() })
+            section.copy(title = "Diğer malzemeler") else section
+    }
+}
+
+internal fun recipeInstructionLines(value: String): List<String> = value.lines()
+    .map { it.trim().replace(Regex("^\\d+[.)]\\s+"), "") }.filter(String::isNotBlank)
+
+internal fun cleanRecipeInstructions(value: String) = recipeInstructionLines(value).joinToString("\n")
+
+internal data class NumberedInstructionText(val text: String, val originalOffsets: List<Int>, val transformedOffsets: List<Int>)
+internal fun numberInstructionText(value: String): NumberedInstructionText {
+    val text = StringBuilder()
+    val original = mutableListOf<Int>()
+    val transformed = mutableListOf(0)
+    var line = 1
+    for (index in 0..value.length) {
+        if (index == 0 || value[index - 1] == '\n') {
+            "${line++}. ".forEach { char -> text.append(char); transformed.add(index) }
+        }
+        original.add(text.length)
+        if (index < value.length) { text.append(value[index]); transformed.add(index + 1) }
+    }
+    return NumberedInstructionText(text.toString(), original, transformed)
+}

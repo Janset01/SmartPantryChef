@@ -1,5 +1,6 @@
 package com.smartpantry.chef.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -76,12 +77,52 @@ fun MainScreen() {
     var exploreAllMode by remember { mutableIntStateOf(-1) }
     var selectedMenuCollection by remember { mutableStateOf<String?>(null) }
     val menuStateHolder = rememberSaveableStateHolder()
+    val rootStateHolder = rememberSaveableStateHolder()
     var showReceiptScanner by remember { mutableStateOf(false) }
     var showBarcodeScanner by remember { mutableStateOf(false) }
     var showPackageScanner by remember { mutableStateOf(false) }
     var scannedPantryProduct by remember { mutableStateOf<ScannedPantryProduct?>(null) }
     var showShoppingList by remember {
         mutableStateOf(false)
+    }
+
+    fun selectRoot(index: Int) {
+        if (index == 0) homeReturnSignal++
+        selectedIndex = index
+        selectedRecipe = null
+        isEditingRecipe = false
+        showCategoryScreen = false
+        showPantrySuggestions = false
+        showShoppingList = false
+        showWeeklyPlanner = false
+        exploreAllMode = -1
+        selectedMenuCollection = null
+        showProfessionalKitchen = false
+        showReceiptScanner = false
+        showBarcodeScanner = false
+        showPackageScanner = false
+    }
+
+    BackHandler(enabled = selectedIndex != 0 || selectedRecipe != null || selectedMenuCollection != null ||
+        exploreAllMode >= 0 || showProfessionalKitchen || showReceiptScanner || showBarcodeScanner ||
+        showPackageScanner || showWeeklyPlanner || showCategoryScreen || showShoppingList || showPantrySuggestions) {
+        when {
+            isEditingRecipe -> isEditingRecipe = false
+            selectedRecipe != null -> selectedRecipe = null
+            selectedMenuCollection != null -> {
+                menuStateHolder.removeState(selectedMenuCollection!!)
+                selectedMenuCollection = null
+            }
+            exploreAllMode >= 0 -> exploreAllMode = -1
+            showReceiptScanner || showBarcodeScanner -> { showReceiptScanner = false; showBarcodeScanner = false }
+            showPackageScanner -> showPackageScanner = false
+            showShoppingList -> showShoppingList = false
+            showWeeklyPlanner -> showWeeklyPlanner = false
+            showProfessionalKitchen -> showProfessionalKitchen = false
+            showCategoryScreen -> showCategoryScreen = false
+            showPantrySuggestions -> showPantrySuggestions = false
+            else -> selectRoot(0)
+        }
     }
 
     LaunchedEffect(selectedRecipe?.id, isEditingRecipe) {
@@ -98,19 +139,7 @@ fun MainScreen() {
 
                 NavigationBarItem(
                     selected = selectedIndex == 0,
-                    onClick = {
-                        homeReturnSignal++
-                        selectedIndex = 0
-                        selectedRecipe = null
-                        showCategoryScreen = false
-                        isEditingRecipe = false
-                        showPantrySuggestions = false
-                        showShoppingList = false
-                        showWeeklyPlanner = false
-                        exploreAllMode = -1
-                        selectedMenuCollection = null
-                        showProfessionalKitchen = false
-                    },
+                    onClick = { selectRoot(0) },
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Home,
@@ -124,18 +153,7 @@ fun MainScreen() {
 
                 NavigationBarItem(
                     selected = selectedIndex == 1,
-                    onClick = {
-                        selectedIndex = 1
-                        selectedRecipe = null
-                        showCategoryScreen = false
-                        isEditingRecipe = false
-                        showPantrySuggestions = false
-                        showShoppingList = false
-                        showWeeklyPlanner = false
-                        exploreAllMode = -1
-                        selectedMenuCollection = null
-                        showProfessionalKitchen = false
-                    },
+                    onClick = { selectRoot(1) },
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Search,
@@ -149,18 +167,7 @@ fun MainScreen() {
 
                 NavigationBarItem(
                     selected = selectedIndex == 2,
-                    onClick = {
-                        selectedIndex = 2
-                        selectedRecipe = null
-                        showCategoryScreen = false
-                        isEditingRecipe = false
-                        showPantrySuggestions = false
-                        showShoppingList = false
-                        showWeeklyPlanner = false
-                        exploreAllMode = -1
-                        selectedMenuCollection = null
-                        showProfessionalKitchen = false
-                    },
+                    onClick = { selectRoot(2) },
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Add,
@@ -174,18 +181,7 @@ fun MainScreen() {
 
                 NavigationBarItem(
                     selected = selectedIndex == 3,
-                    onClick = {
-                        selectedIndex = 3
-                        selectedRecipe = null
-                        showCategoryScreen = false
-                        isEditingRecipe = false
-                        showPantrySuggestions = false
-                        showShoppingList = false
-                        showWeeklyPlanner = false
-                        exploreAllMode = -1
-                        selectedMenuCollection = null
-                        showProfessionalKitchen = false
-                    },
+                    onClick = { selectRoot(3) },
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Kitchen,
@@ -199,18 +195,7 @@ fun MainScreen() {
 
                 NavigationBarItem(
                     selected = selectedIndex == 4,
-                    onClick = {
-                        selectedIndex = 4
-                        selectedRecipe = null
-                        showCategoryScreen = false
-                        isEditingRecipe = false
-                        showPantrySuggestions = false
-                        showShoppingList = false
-                        showWeeklyPlanner = false
-                        exploreAllMode = -1
-                        selectedMenuCollection = null
-                        showProfessionalKitchen = false
-                    },
+                    onClick = { selectRoot(4) },
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Person,
@@ -283,12 +268,14 @@ fun MainScreen() {
                         onRecipeClick = { selectedRecipe = it })
                 }
 
-                showProfessionalKitchen -> {
+                showProfessionalKitchen && !showWeeklyPlanner && !showShoppingList -> {
+                    menuStateHolder.SaveableStateProvider("professional") {
                     ProfessionalKitchenScreen(
                         initialSection = professionalSection,
                         onBack = { showProfessionalKitchen = false },
-                        onOpenPlanner = { showProfessionalKitchen = false; showWeeklyPlanner = true }
+                        onOpenPlanner = { showWeeklyPlanner = true }
                     )
+                    }
                 }
 
                 showReceiptScanner || showBarcodeScanner -> {
@@ -314,10 +301,10 @@ fun MainScreen() {
                     )
                 }
 
-                showWeeklyPlanner -> {
+                showWeeklyPlanner && !showShoppingList -> {
                     WeeklyMealPlannerScreen(
                         onBack = { showWeeklyPlanner = false },
-                        onOpenShoppingList = { showWeeklyPlanner = false; showShoppingList = true }
+                        onOpenShoppingList = { showShoppingList = true }
                     )
                 }
 
@@ -353,6 +340,7 @@ fun MainScreen() {
 
                 else -> {
 
+                    rootStateHolder.SaveableStateProvider(selectedIndex) {
                     when (selectedIndex) {
 
                         0 -> HomeScreen(
@@ -370,6 +358,7 @@ fun MainScreen() {
                             onFavoritesClick = { selectedIndex = 4 },
                             onWeeklyPlannerClick = { showWeeklyPlanner = true },
                             onProfessionalCollectionClick = { section ->
+                                menuStateHolder.removeState("professional")
                                 professionalSection = section
                                 showProfessionalKitchen = true
                             }
@@ -410,6 +399,7 @@ fun MainScreen() {
                                 selectedRecipe = recipe
                             }
                         )
+                    }
                     }
                 }
             }

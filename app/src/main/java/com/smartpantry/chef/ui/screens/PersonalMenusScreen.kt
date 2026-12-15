@@ -1,4 +1,5 @@
 package com.smartpantry.chef.ui.screens
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
@@ -42,8 +43,8 @@ private val types = linkedMapOf("Kahvaltı" to "kahvalti","Akşam" to "aksam","M
     return menus
 }
 @Composable fun PersonalMenusScreen(onBack:()->Unit,onRecipeClick:(Recipe)->Unit){
-    var chosen by remember { mutableStateOf<String?>(null) }
-    var savedOnly by remember { mutableStateOf(false) }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedOnly by rememberSaveable { mutableStateOf(false) }
     val context=LocalContext.current
     val saved=rememberSavedMenus(context)
     val db=remember(context){AppDatabase.getDatabase(context)}

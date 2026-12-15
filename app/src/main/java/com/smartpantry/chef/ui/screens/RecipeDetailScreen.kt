@@ -287,8 +287,13 @@ fun RecipeDetailScreen(
                                 color = ink, fontSize = 14.sp, lineHeight = 21.sp)
                         }
                         Spacer(Modifier.height(12.dp))
-                        recipe.ingredients.lines().filter { it.isNotBlank() }.forEachIndexed { index, line ->
-                            var checked by remember(recipe.id, index) { mutableStateOf(false) }
+                        ingredientDisplaySections(structuredIngredients.map {
+                            RecipeIngredientInput(it.name, it.quantity, it.unit, it.groupName)
+                        }, recipe.ingredients).forEachIndexed { sectionIndex, section ->
+                            if (section.title.isNotBlank()) Text(section.title,
+                                Modifier.padding(top = 12.dp, bottom = 4.dp), fontWeight = FontWeight.Bold, color = ink)
+                            section.lines.forEachIndexed { index, line ->
+                            var checked by remember(recipe.id, sectionIndex, index) { mutableStateOf(false) }
                             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                 androidx.compose.material3.Checkbox(checked = checked,
                                     onCheckedChange = { checked = it },
@@ -298,6 +303,7 @@ fun RecipeDetailScreen(
                                     textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None)
                             }
                             HorizontalDivider(color = Color(0xFFF4E4D8))
+                            }
                         }
                     }
                 }
@@ -315,7 +321,7 @@ fun RecipeDetailScreen(
                     Column(Modifier.padding(19.dp)) {
                         Text("👩‍🍳  Hazırlanış Aşamaları", color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(15.dp))
-                        recipe.instructions.lines().filter { it.isNotBlank() }.forEachIndexed { index, line ->
+                        recipeInstructionLines(recipe.instructions).forEachIndexed { index, line ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.Top) {
                                 Box(Modifier.size(34.dp).clip(CircleShape).background(forest),
                                     contentAlignment = Alignment.Center) {

@@ -1,5 +1,6 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.smartpantry.chef.data.RecipeCategories
 
 import androidx.compose.foundation.Canvas
@@ -82,23 +83,24 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     var recipes by remember { mutableStateOf<List<Recipe>>(emptyList()) }
     var engagements by remember { mutableStateOf<Map<Int, RecipeEngagement>>(emptyMap()) }
-    var search by remember { mutableStateOf("") }
+    var search by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(search) {
         if (search.trim().length >= 3) {
             kotlinx.coroutines.delay(1300)
             SearchHistoryStore.record(context, search)
         }
     }
-    var searchOpen by remember { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var filtersOpen by remember { mutableStateOf(false) }
-    var searchCategory by remember { mutableStateOf("Tümü") }
-    var searchMaxMinutes by remember { mutableIntStateOf(0) }
-    var searchMinRating by remember { mutableStateOf(false) }
-    var searchSort by remember { mutableStateOf("En yeni") }
+    var searchCategory by rememberSaveable { mutableStateOf("Tümü") }
+    var searchMaxMinutes by rememberSaveable { mutableIntStateOf(0) }
+    var searchMinRating by rememberSaveable { mutableStateOf(false) }
+    var searchSort by rememberSaveable { mutableStateOf("En yeni") }
     // The Home tab remains selected during inline search. Explicit Home taps
     // must close the result overlay even when selectedIndex is already zero.
+    var handledHomeSignal by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(homeReturnSignal) {
-        if (homeReturnSignal > 0) {
+        if (homeReturnSignal > 0 && handledHomeSignal != homeReturnSignal) {
             searchOpen = false
             filtersOpen = false
             search = ""
@@ -107,8 +109,13 @@ fun HomeScreen(
             searchMinRating = false
             searchSort = "En yeni"
         }
+        handledHomeSignal = homeReturnSignal
     }
     val searchFilters = RecipeSearchFilters(searchCategory, searchMaxMinutes, searchMinRating, searchSort)
+    androidx.activity.compose.BackHandler(enabled = searchOpen || search.isNotBlank() || searchFilters.isActive) {
+        searchOpen = false; search = ""; searchCategory = "Tümü"
+        searchMaxMinutes = 0; searchMinRating = false; searchSort = "En yeni"
+    }
     val searchScroll = rememberScrollState()
     LaunchedEffect(search, searchFilters, searchOpen) { searchScroll.scrollTo(0) }
     val filteredHomeRecipes = remember(recipes, engagements, search, searchFilters) {
@@ -612,30 +619,9 @@ fun HomeScreen(
                     Icon(Icons.Default.NotificationsNone, "Bildirimler", tint = homeInk)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp).height(52.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it; searchOpen = true },
-                    modifier = Modifier.weight(1f)
-                        .height(52.dp),
-                    placeholder = { Text("Tarif, malzeme veya kategori ara...", fontSize = 13.sp) },
-                    leadingIcon = {
-                        IconButton(onClick = { searchOpen = true }) {
-                            Icon(Icons.Default.Search, "Tarif ara", tint = homeMuted)
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                        focusedBorderColor = homeOrange,
-                        unfocusedBorderColor = Color(0xFFECD5C7)
-                    )
-                )
-                RecipeFilterButton(onClick = { filtersOpen = true })
-            }
+            RecipeSearchBar(search, { search = it; searchOpen = true },
+                { searchOpen = true }, { filtersOpen = true },
+                Modifier.padding(horizontal = 15.dp).height(52.dp))
         }
         if (searchOpen || search.isNotBlank() || searchFilters.isActive) {
             RecipeSearchResults(

@@ -185,7 +185,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
     var duplicate by remember { mutableStateOf(false) }
     LaunchedEffect(draftId) {
         initial?.let { j ->
-            step=j.optInt("step").coerceIn(0,3); recipeName=j.optString("name"); category=j.optString("category",initialCategory); preparationTime=j.optString("time"); servings=j.optString("servings"); instructions=j.optString("instructions"); equipment=j.optString("equipment")
+            step=j.optInt("step").coerceIn(0,3); recipeName=j.optString("name"); category=j.optString("category",initialCategory); preparationTime=j.optString("time"); servings=j.optString("servings"); instructions=cleanRecipeInstructions(j.optString("instructions")); equipment=j.optString("equipment")
             ingredientName=j.optString("ingredientName"); ingredientQuantity=j.optString("ingredientQuantity"); ingredientUnit=j.optString("ingredientUnit","Adet"); ingredientGroup=j.optString("ingredientGroup")
             recipeIngredients.clear(); val a=j.optJSONArray("ingredients") ?: JSONArray()
             for(i in 0 until a.length()) { val x=a.getJSONObject(i); recipeIngredients.add(RecipeIngredientInput(x.getString("name"),x.getDouble("quantity"),x.getString("unit"),x.optString("group"))) }
@@ -203,7 +203,9 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
     DisposableEffect(draftId) {
         onDispose { draftJson()?.let { j -> val fresh= !prefs.contains(draftId); if(prefs.edit().putString(draftId,j.toString()).commit() && fresh) Toast.makeText(context,"Taslaklara kaydedildi",Toast.LENGTH_LONG).show() } }
     }
-    androidx.activity.compose.BackHandler { onBack() }
+    val formScroll = rememberScrollState()
+    LaunchedEffect(step) { formScroll.scrollTo(0) }
+    androidx.activity.compose.BackHandler { if (step > 0) step-- else onBack() }
     if(duplicate) androidx.compose.material3.AlertDialog(onDismissRequest={duplicate=false},title={Text("Bu tarifi daha önce eklediniz.")},text={Text("Aynı malzeme ve hazırlanış bilgilerine sahip tarif zaten tarif defterinizde bulunuyor.")},confirmButton={TextButton(onClick={duplicate=false}){Text("Geri dön")}})
     val videoPickerLauncher =
         rememberLauncherForActivityResult(
@@ -231,9 +233,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
             .background(
                 recipeCream
             )
-            .verticalScroll(
-                rememberScrollState()
-            )
+            .verticalScroll(formScroll)
             .padding(
                 horizontal = 20.dp
             )
@@ -750,70 +750,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                             Modifier.height(8.dp)
                     )
 
-                    recipeIngredients
-                        .forEachIndexed {
-                                index,
-                                ingredient ->
-
-                            Card(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            vertical =
-                                                4.dp
-                                        ),
-                                colors =
-                                    CardDefaults
-                                        .cardColors(
-                                            containerColor =
-                                                Color(
-                                                    0xFFF3F6F3
-                                                )
-                                        )
-                            ) {
-
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(
-                                                12.dp
-                                            ),
-                                    horizontalArrangement =
-                                        Arrangement
-                                            .SpaceBetween
-                                ) {
-
-                                    Text(
-                                        text =
-                                            "${ingredient.name} • " +
-                                                    (if (ingredient.groupName.isBlank()) "" else "${ingredient.groupName}: ") + "${ingredient.quantity} " +
-                                                    ingredient.unit,
-                                        modifier =
-                                            Modifier
-                                                .weight(
-                                                    1f
-                                                )
-                                    )
-
-                                    IconButton(
-                                        onClick = {
-
-                                            recipeIngredients
-                                                .removeAt(
-                                                    index
-                                                )
-                                        }
-                                    ) {
-
-                                        Text(
-                                            "🗑️"
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    GroupedIngredientEditor(recipeIngredients) { recipeIngredients.removeAt(it) }
                 }
 
                 Spacer(
@@ -825,28 +762,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                 if (step == 2) {
                 // Hazırlanış
 
-                OutlinedTextField(
-                    value =
-                        instructions,
-                    onValueChange = {
-                        instructions = if (it.endsWith("\n") && it.length > instructions.length) it + (it.count { ch -> ch == '\n' } + 1) + ". " else it
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(250.dp),
-                    label = {
-                        Text("Hazırlanışı")
-                    },
-                    placeholder = {
-                        Text(
-                            "1. Malzemeleri hazırlayın.\n" +
-                                    "2. Karıştırın.\n" +
-                                    "3. Pişirin."
-                        )
-                    },
-                    shape =
-                        RoundedCornerShape(16.dp)
-                )
+                RecipeInstructionsField(instructions) { instructions = it }
                 }
             }
         }
@@ -965,7 +881,9 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
 
         if (step == 3) {
         OutlinedButton(onClick = { preview = true }, modifier = Modifier.fillMaxWidth()) { Text("Tarif önizlemesi") }
-        if (preview) androidx.compose.material3.AlertDialog(onDismissRequest = { preview = false }, title = { Text(recipeName) }, text = { Text("$category · $preparationTime dk · $servings kişilik\n\n$instructions") }, confirmButton = { TextButton(onClick = { preview = false }) { Text("Kapat") } })
+        if (preview) RecipePreviewDialog(recipeName, category, preparationTime, servings,
+            equipment, recipeIngredients, instructions, coverImageUri,
+            selectedImageUris.map { it.toString() }, selectedVideoUri?.toString()) { preview = false }
         Button(
             onClick = {
 
@@ -1055,7 +973,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                         ingredients =
                             ingredientsText,
                         instructions =
-                            instructions.trim(),
+                            cleanRecipeInstructions(instructions),
                         imageUri = coverImageUri,
                         equipment = equipment
                     )
@@ -1250,6 +1168,7 @@ private fun formatRecipeQuantity(
 @Composable
 fun AddRecipeScreen() {
     var mode by remember { mutableStateOf(0) }
+    var returnMode by remember { mutableStateOf(0) }
     val context=LocalContext.current
     val prefs=remember { context.getSharedPreferences("creation_drafts",0) }
     var draftId by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
@@ -1257,15 +1176,15 @@ fun AddRecipeScreen() {
     val drafts=if(mode==0 || mode==3) prefs.all.entries.mapNotNull { (k,v)->runCatching { k to JSONObject(v as String) }.getOrNull() } else emptyList()
     if(deleteId!=null) androidx.compose.material3.AlertDialog(onDismissRequest={deleteId=null},title={Text("Taslağı silmek istediğinizden emin misiniz?")},confirmButton={TextButton(onClick={prefs.edit().remove(deleteId!!).commit();deleteId=null}){Text("Evet, sil")}},dismissButton={TextButton(onClick={deleteId=null}){Text("Vazgeç")}})
     if (mode == 1) {
-        SingleRecipeForm(draftId=draftId) { mode = 0 }
+        SingleRecipeForm(draftId=draftId) { mode = returnMode }
     } else if (mode == 2) {
-        MenuCreationForm(draftId=draftId) { mode = 0 }
+        MenuCreationForm(draftId=draftId) { mode = returnMode }
     } else if(mode==3) {
         androidx.activity.compose.BackHandler { mode=0 }
         Column(Modifier.fillMaxSize().background(recipeCream).verticalScroll(rememberScrollState()).padding(16.dp)) {
             TextButton(onClick={mode=0}){Text("← Geri")}; Text("Taslaklarım",fontSize=24.sp,fontWeight=FontWeight.Bold)
             if(drafts.isEmpty()) Text("Henüz taslak yok.")
-            drafts.forEach { (id,j) -> Card(Modifier.fillMaxWidth().padding(vertical=6.dp)) { Column(Modifier.padding(12.dp)) { Text(j.optString("name").ifBlank{"İsimsiz taslak"}); Text(if(j.optString("kind")=="menu") "Özel menü" else "Tekil tarif"); Row { TextButton(onClick={draftId=id;mode=if(j.optString("kind")=="menu") 2 else 1}){Text("Kaldığın yerden devam et")}; TextButton(onClick={deleteId=id}){Text("Sil")} } } } }
+            drafts.forEach { (id,j) -> Card(Modifier.fillMaxWidth().padding(vertical=6.dp)) { Column(Modifier.padding(12.dp)) { Text(j.optString("name").ifBlank{"İsimsiz taslak"}); Text(if(j.optString("kind")=="menu") "Özel menü" else "Tekil tarif"); Row { TextButton(onClick={returnMode=3;draftId=id;mode=if(j.optString("kind")=="menu") 2 else 1}){Text("Kaldığın yerden devam et")}; TextButton(onClick={deleteId=id}){Text("Sil")} } } } }
         }
     } else {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(recipeCream)) {
@@ -1307,8 +1226,8 @@ fun AddRecipeScreen() {
                 Text("Tarif Ekle", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = recipeInk)
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RecipeEntryCard(Modifier.weight(1f), false, "Yeni tarif", "Tek bir yemek tarifi oluştur.") { draftId=java.util.UUID.randomUUID().toString(); mode = 1 }
-                    RecipeEntryCard(Modifier.weight(1f), true, "Menü oluştur", "Birden fazla yemekle sofra hazırla.") { draftId=java.util.UUID.randomUUID().toString(); mode = 2 }
+                    RecipeEntryCard(Modifier.weight(1f), false, "Yeni tarif", "Tek bir yemek tarifi oluştur.") { returnMode=0; draftId=java.util.UUID.randomUUID().toString(); mode = 1 }
+                    RecipeEntryCard(Modifier.weight(1f), true, "Menü oluştur", "Birden fazla yemekle sofra hazırla.") { returnMode=0; draftId=java.util.UUID.randomUUID().toString(); mode = 2 }
                 }
                 if (mode == 2) Text("Menü oluşturma akışı sonraki aşamada hazırlanacak.", modifier = Modifier.padding(top = 16.dp))
                 Spacer(Modifier.height(48.dp))

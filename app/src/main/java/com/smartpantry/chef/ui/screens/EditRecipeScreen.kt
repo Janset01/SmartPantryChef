@@ -116,7 +116,7 @@ fun EditRecipeScreen(
     }
 
     var instructions by remember {
-        mutableStateOf(recipe.instructions)
+        mutableStateOf(cleanRecipeInstructions(recipe.instructions))
     }
 
     var ingredientName by remember {
@@ -718,62 +718,7 @@ fun EditRecipeScreen(
                             Modifier.height(8.dp)
                     )
 
-                    recipeIngredients
-                        .forEachIndexed {
-                                index,
-                                ingredient ->
-
-                            Card(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            vertical =
-                                                4.dp
-                                        ),
-                                colors =
-                                    CardDefaults
-                                        .cardColors(
-                                            containerColor =
-                                                Color(
-                                                    0xFFF3F6F3
-                                                )
-                                        )
-                            ) {
-
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                    horizontalArrangement =
-                                        Arrangement
-                                            .SpaceBetween
-                                ) {
-
-                                    Text(
-                                        text =
-                                            "${ingredient.name} • " +
-                                                    (if (ingredient.groupName.isBlank()) "" else "${ingredient.groupName}: ") + "${ingredient.quantity} " +
-                                                    ingredient.unit,
-                                        modifier =
-                                            Modifier
-                                                .weight(1f)
-                                    )
-
-                                    IconButton(
-                                        onClick = {
-                                            recipeIngredients
-                                                .removeAt(
-                                                    index
-                                                )
-                                        }
-                                    ) {
-                                        Text("🗑️")
-                                    }
-                                }
-                            }
-                        }
+                    GroupedIngredientEditor(recipeIngredients) { recipeIngredients.removeAt(it) }
                 }
 
                 Spacer(
@@ -781,21 +726,7 @@ fun EditRecipeScreen(
                         Modifier.height(20.dp)
                 )
 
-                OutlinedTextField(
-                    value =
-                        instructions,
-                    onValueChange = {
-                        instructions = it
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
-                    label = {
-                        Text("Hazırlanışı")
-                    },
-                    shape =
-                        RoundedCornerShape(16.dp)
-                )
+                RecipeInstructionsField(instructions) { instructions = it }
 
                 Spacer(
                     modifier =
@@ -1003,7 +934,7 @@ fun EditRecipeScreen(
                         ingredients =
                             ingredientsText,
                         instructions =
-                            instructions.trim(),
+                            cleanRecipeInstructions(instructions),
                         imageUri = coverImageUri
                     )
 

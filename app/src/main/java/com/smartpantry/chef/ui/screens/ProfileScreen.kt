@@ -1,5 +1,6 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -95,7 +96,7 @@ fun ProfileScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showMenus by remember { mutableStateOf(false) }
+    var showMenus by rememberSaveable { mutableStateOf(false) }
     if (showMenus) {
         PersonalMenusScreen(onBack = { showMenus = false }, onRecipeClick = onRecipeClick)
         return
@@ -128,7 +129,7 @@ fun ProfileScreen(
                     >()
         }
 
-    var searchText by remember {
+    var searchText by rememberSaveable {
         mutableStateOf("")
     }
 
@@ -137,9 +138,9 @@ fun ProfileScreen(
             .getString("recipe_ids", "").orEmpty().split(",")
             .mapNotNull { it.trim().toIntOrNull() }.toSet()
     }
-    var recipeSource by remember { mutableStateOf(if (demoIds.isNotEmpty()) "Demo Tarifler" else "Tümü") }
+    var recipeSource by rememberSaveable { mutableStateOf(if (demoIds.isNotEmpty()) "Demo Tarifler" else "Tümü") }
 
-    var selectedCategory by remember {
+    var selectedCategory by rememberSaveable {
         mutableStateOf("Tümü")
     }
 
@@ -159,7 +160,7 @@ fun ProfileScreen(
         )
     }
 
-    var selectedSort by remember {
+    var selectedSort by rememberSaveable {
         mutableStateOf(
             ProfileRecipeSort.DEFAULT
         )
