@@ -90,6 +90,9 @@ private fun recipePressScale(source: MutableInteractionSource): Float {
 private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId: String = remember { java.util.UUID.randomUUID().toString() }, onSaved: ((Int) -> Unit)? = null, onBack: () -> Unit) {
     var step by rememberSaveable { mutableStateOf(0) }
     var equipment by rememberSaveable { mutableStateOf("") }
+    var cookTime by rememberSaveable { mutableStateOf("") }
+    var tips by rememberSaveable { mutableStateOf("") }
+    var difficulty by rememberSaveable { mutableStateOf("") }
     var preview by rememberSaveable { mutableStateOf(false) }
 
 
@@ -185,7 +188,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
     var duplicate by remember { mutableStateOf(false) }
     LaunchedEffect(draftId) {
         initial?.let { j ->
-            step=j.optInt("step").coerceIn(0,3); recipeName=j.optString("name"); category=j.optString("category",initialCategory); preparationTime=j.optString("time"); servings=j.optString("servings"); instructions=cleanRecipeInstructions(j.optString("instructions")); equipment=j.optString("equipment")
+            step=j.optInt("step").coerceIn(0,3); recipeName=j.optString("name"); category=j.optString("category",initialCategory); preparationTime=j.optString("time"); servings=j.optString("servings"); instructions=cleanRecipeInstructions(j.optString("instructions")); equipment=j.optString("equipment"); cookTime=j.optString("cookTime"); tips=j.optString("tips"); difficulty=j.optString("difficulty")
             ingredientName=j.optString("ingredientName"); ingredientQuantity=j.optString("ingredientQuantity"); ingredientUnit=j.optString("ingredientUnit","Adet"); ingredientGroup=j.optString("ingredientGroup")
             recipeIngredients.clear(); val a=j.optJSONArray("ingredients") ?: JSONArray()
             for(i in 0 until a.length()) { val x=a.getJSONObject(i); recipeIngredients.add(RecipeIngredientInput(x.getString("name"),x.getDouble("quantity"),x.getString("unit"),x.optString("group"))) }
@@ -197,8 +200,8 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
         }
     }
     fun draftJson(): JSONObject? {
-        if(finished || (recipeName.isBlank() && preparationTime.isBlank() && servings.isBlank() && instructions.isBlank() && recipeIngredients.isEmpty() && ingredientName.isBlank() && selectedImageUris.isEmpty() && coverImageUri==null && selectedVideoUri==null && equipment.isBlank() && category==initialCategory)) return null
-        return JSONObject().put("kind","recipe").put("name",recipeName).put("step",step).put("category",category).put("time",preparationTime).put("servings",servings).put("instructions",instructions).put("equipment",equipment).put("ingredientName",ingredientName).put("ingredientQuantity",ingredientQuantity).put("ingredientUnit",ingredientUnit).put("ingredientGroup",ingredientGroup).put("ingredients",JSONArray().apply { recipeIngredients.forEach { put(JSONObject().put("name",it.name).put("quantity",it.quantity).put("unit",it.unit).put("group",it.groupName)) } }).put("cover",coverImageUri.orEmpty()).put("images",JSONArray(selectedImageUris.map { it.toString() })).put("video",selectedVideoUri?.toString().orEmpty())
+        if(finished || (recipeName.isBlank() && preparationTime.isBlank() && servings.isBlank() && instructions.isBlank() && recipeIngredients.isEmpty() && ingredientName.isBlank() && selectedImageUris.isEmpty() && coverImageUri==null && selectedVideoUri==null && equipment.isBlank() && cookTime.isBlank() && tips.isBlank() && difficulty.isBlank() && category==initialCategory)) return null
+        return JSONObject().put("kind","recipe").put("name",recipeName).put("step",step).put("category",category).put("time",preparationTime).put("servings",servings).put("instructions",instructions).put("equipment",equipment).put("cookTime",cookTime).put("tips",tips).put("difficulty",difficulty).put("ingredientName",ingredientName).put("ingredientQuantity",ingredientQuantity).put("ingredientUnit",ingredientUnit).put("ingredientGroup",ingredientGroup).put("ingredients",JSONArray().apply { recipeIngredients.forEach { put(JSONObject().put("name",it.name).put("quantity",it.quantity).put("unit",it.unit).put("group",it.groupName)) } }).put("cover",coverImageUri.orEmpty()).put("images",JSONArray(selectedImageUris.map { it.toString() })).put("video",selectedVideoUri?.toString().orEmpty())
     }
     DisposableEffect(draftId) {
         onDispose { draftJson()?.let { j -> val fresh= !prefs.contains(draftId); if(prefs.edit().putString(draftId,j.toString()).commit() && fresh) Toast.makeText(context,"Taslaklara kaydedildi",Toast.LENGTH_LONG).show() } }
@@ -418,7 +421,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                         modifier =
                             Modifier.weight(1f),
                         label = {
-                            Text("Süre")
+                            Text("Hazırlama")
                         },
                         placeholder = {
                             Text("30")
@@ -466,6 +469,20 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
 
                 }
                 if (step == 0) {
+                    OutlinedTextField(value = cookTime, onValueChange = { cookTime = it.filter(Char::isDigit).take(6) },
+                        label = { Text("Pişirme süresi (dk, isteğe bağlı)") }, placeholder = { Text("0") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    val total = (preparationTime.toIntOrNull()?.toLong() ?: 0L) + (cookTime.toIntOrNull()?.toLong() ?: 0L)
+                    Text("Toplam süre: $total dk", color = recipeInk)
+                    Text("Zorluk derecesi (isteğe bağlı)", color = recipeInk)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Kolay", "Orta", "Zor").forEach { level ->
+                            androidx.compose.material3.FilterChip(selected = difficulty == level,
+                                onClick = { difficulty = if (difficulty == level) "" else level },
+                                label = { Text(level) })
+                        }
+                    }
                     Text("Hangi ekipmanlar gerekli? (İsteğe bağlı)", color = recipeInk, fontSize = 14.sp)
                     listOf(listOf("Fırın", "Tencere", "Ocak"), listOf("Tava", "Airfryer", "Blender")).forEach { group ->
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -763,6 +780,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                 // Hazırlanış
 
                 RecipeInstructionsField(instructions) { instructions = it }
+                OutlinedTextField(value = tips, onValueChange = { tips = it }, label = { Text("Püf noktaları (isteğe bağlı)") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 }
             }
         }
@@ -883,7 +901,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
         OutlinedButton(onClick = { preview = true }, modifier = Modifier.fillMaxWidth()) { Text("Tarif önizlemesi") }
         if (preview) RecipePreviewDialog(recipeName, category, preparationTime, servings,
             equipment, recipeIngredients, instructions, coverImageUri,
-            selectedImageUris.map { it.toString() }, selectedVideoUri?.toString()) { preview = false }
+            selectedImageUris.map { it.toString() }, selectedVideoUri?.toString(), cookTime, tips, difficulty) { preview = false }
         Button(
             onClick = {
 
@@ -925,6 +943,11 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                     return@Button
                 }
 
+                val cookingMinutes = if (cookTime.isBlank()) 0 else cookTime.toIntOrNull()
+                if (cookingMinutes == null || cookingMinutes < 0 || preparationMinutes.toLong() + cookingMinutes > Int.MAX_VALUE) {
+                    Toast.makeText(context, "Geçerli bir pişirme süresi gir", Toast.LENGTH_SHORT).show()
+                    return@Button
+                }
                 val servingCount =
                     parsePositiveInt(
                         servings
@@ -967,7 +990,7 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                         category =
                             category,
                         preparationTime =
-                            "$preparationMinutes dk",
+                            "${preparationMinutes + cookingMinutes} dk",
                         servings =
                             "$servingCount kişi",
                         ingredients =
@@ -975,7 +998,11 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                         instructions =
                             cleanRecipeInstructions(instructions),
                         imageUri = coverImageUri,
-                        equipment = equipment
+                        equipment = equipment,
+                        prepMinutes = preparationMinutes,
+                        cookMinutes = cookingMinutes,
+                        tips = tips.trim(),
+                        difficulty = difficulty
                     )
 
                 scope.launch {
@@ -1083,6 +1110,9 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
                         category =
                             "Kategori Seç"
                         preparationTime = ""
+                        cookTime = ""
+                        tips = ""
+                        difficulty = ""
                         servings = ""
                         instructions = ""
 

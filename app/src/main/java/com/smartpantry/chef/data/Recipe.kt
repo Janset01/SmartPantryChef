@@ -17,5 +17,11 @@ data class Recipe(
     val instructions: String,
     val imageUri: String?,
     @androidx.room.ColumnInfo(defaultValue = "''")
-    val equipment: String = ""
+    val equipment: String = "",
+    val prepMinutes: Int? = null,
+    val cookMinutes: Int? = null,
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    val tips: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    val difficulty: String = ""
 )

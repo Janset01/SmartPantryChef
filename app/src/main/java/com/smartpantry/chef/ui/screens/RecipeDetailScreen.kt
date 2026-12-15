@@ -249,8 +249,8 @@ fun RecipeDetailScreen(
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp)) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("◷ " + recipe.preparationTime, "♟ " + recipe.servings + " kişilik",
-                    "🍴 " + recipe.category).forEach { item ->
+                (listOf("◷ " + recipe.preparationTime, "♟ " + recipe.servings + " kişilik",
+                    "🍴 " + recipe.category) + listOfNotNull(recipe.prepMinutes?.let { "Hazırlama: $it dk" }, recipe.cookMinutes?.let { "Pişirme: $it dk" }, recipe.difficulty.takeIf { it.isNotBlank() })).forEach { item ->
                     Box(Modifier.clip(RoundedCornerShape(22.dp)).background(Color.White)
                         .padding(horizontal = 13.dp, vertical = 11.dp)) {
                         Text(item, color = forest, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -321,6 +321,11 @@ fun RecipeDetailScreen(
                     Column(Modifier.padding(19.dp)) {
                         Text("👩‍🍳  Hazırlanış Aşamaları", color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(15.dp))
+                        if (recipe.tips.isNotBlank()) {
+                            Text("Püf noktaları", fontWeight = FontWeight.Bold, color = ink)
+                            Text(recipe.tips, color = ink)
+                            Spacer(Modifier.height(12.dp))
+                        }
                         recipeInstructionLines(recipe.instructions).forEachIndexed { index, line ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.Top) {
                                 Box(Modifier.size(34.dp).clip(CircleShape).background(forest),

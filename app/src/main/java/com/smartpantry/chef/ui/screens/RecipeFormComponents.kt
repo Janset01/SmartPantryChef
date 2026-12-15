@@ -59,13 +59,15 @@ internal fun RecipeInstructionsField(value: String, onValueChange: (String) -> U
 internal fun RecipePreviewDialog(
     name: String, category: String, minutes: String, servings: String,
     equipment: String, ingredients: List<RecipeIngredientInput>, instructions: String,
-    cover: String?, images: List<String>, video: String?, onDismiss: () -> Unit
+    cover: String?, images: List<String>, video: String?, cookTime: String = "", tips: String = "", difficulty: String = "", onDismiss: () -> Unit
 ) {
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text(name.ifBlank { "Tarif önizlemesi" }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${category.ifBlank { "Kategori seçilmedi" }} · ${minutes.ifBlank { "—" }} dk · ${servings.ifBlank { "—" }} kişilik")
+                Text("Hazırlama: ${minutes.ifBlank { "—" }} dk · Pişirme: ${cookTime.ifBlank { "0" }} dk")
+                if (difficulty.isNotBlank()) Text("Zorluk: $difficulty")
                 if (!cover.isNullOrBlank()) Image(rememberAsyncImagePainter(cover), "Kapak fotoğrafı",
                     Modifier.fillMaxWidth().height(160.dp), contentScale = ContentScale.Crop)
                 Text("Gerekli Malzemeler", fontWeight = FontWeight.Bold)
@@ -79,6 +81,7 @@ internal fun RecipePreviewDialog(
                 val steps = recipeInstructionLines(instructions)
                 if (steps.isEmpty()) Text("Henüz hazırlanış eklenmedi.")
                 steps.forEachIndexed { index, line -> Text("${index + 1}. $line") }
+                if (tips.isNotBlank()) { Text("Püf noktaları", fontWeight = FontWeight.Bold); Text(tips) }
                 if (images.isNotEmpty()) {
                     Text("Hazırlanış Fotoğrafları (${images.size})", fontWeight = FontWeight.Bold)
                     images.forEachIndexed { index, uri -> Image(rememberAsyncImagePainter(uri), "Hazırlanış fotoğrafı ${index + 1}",
