@@ -38,6 +38,9 @@ fun EditIngredientDialog(
     onDismiss: () -> Unit,
     onSave: (Ingredient) -> Unit
 ) {
+    var location by remember(ingredient.id) { mutableStateOf(ingredient.storageLocation) }
+    var purchase by remember(ingredient.id) { mutableStateOf(ingredient.purchaseDate) }
+    var dateKind by remember(ingredient.id) { mutableStateOf(ingredient.dateType) }
     var name by remember(ingredient.id) {
         mutableStateOf(ingredient.name)
     }
@@ -127,6 +130,9 @@ fun EditIngredientDialog(
                     .heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState())
             ) {
+                OutlinedTextField(location, { location = it }, label = { Text("Saklama konumu / taşı") })
+                OutlinedTextField(purchase, { purchase = it }, label = { Text("Satın alma tarihi (isteğe bağlı)") })
+                TextButton(onClick = { dateKind = if (dateKind == "SKT") "TETT" else "SKT" }) { Text("Tarih türü: $dateKind") }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { newName ->
@@ -446,7 +452,7 @@ fun EditIngredientDialog(
                             .replace(",", ".")
                             .toDoubleOrNull()
 
-                    if (parsedQuantity == null) {
+                    if (parsedQuantity == null || !parsedQuantity.isFinite()) {
                         quantityError = "Geçerli bir miktar gir"
                         return@Button
                     }
@@ -461,7 +467,7 @@ fun EditIngredientDialog(
                         return@Button
                     }
 
-                    if (!isValidPantryExpirationDate(expirationDate)) {
+                    if (location.isBlank() || (purchase.isNotBlank() && !isValidPantryExpirationDate(purchase)) || (expirationDate.isNotBlank() && !isValidPantryExpirationDate(expirationDate))) {
                         dateError = "Geçerli bir tarih gir (GG.AA.YYYY)"
                         return@Button
                     }
@@ -482,6 +488,7 @@ fun EditIngredientDialog(
                     val updatedIngredient =
                             ingredient.copy(
                                 name = name.trim(),
+                                storageLocation = location.trim(), purchaseDate = purchase, dateType = dateKind,
                                 initialQuantity =
                                     newInitialQuantity,
                                 remainingQuantity =

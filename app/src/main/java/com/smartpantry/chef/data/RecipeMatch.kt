@@ -46,6 +46,7 @@ object RecipeMatcher {
         var matchedCount = 0
         val missingList = mutableListOf<MissingIngredient>()
 
+        val remainingById = pantryIngredients.associate { it.id to it.remainingQuantity }.toMutableMap()
         recipeIngredients.forEach { required ->
 
             val requiredBase =
@@ -69,7 +70,7 @@ object RecipeMatcher {
             val matchingPantryIngredients =
                 pantryIngredients.filter { pantry ->
 
-                    pantry.remainingQuantity > 0 &&
+                    pantry.remainingQuantity > 0 && pantry.isUsableForCooking() &&
                             ingredientNamesMatch(
                                 pantry.name,
                                 required.name
@@ -95,11 +96,18 @@ object RecipeMatcher {
             val totalPantryBase =
                 matchingPantryIngredients.sumOf { pantry ->
                     convertToBase(
-                        pantry.remainingQuantity,
+                        remainingById.getValue(pantry.id),
                         pantry.unit
                     ) ?: 0.0
                 }
 
+            var toReserve = requiredBase
+            matchingPantryIngredients.forEach { batch ->
+                val base = convertToBase(remainingById.getValue(batch.id), batch.unit) ?: 0.0
+                val used = minOf(base, toReserve)
+                remainingById[batch.id] = convertFromBase(base - used, batch.unit)
+                toReserve -= used
+            }
             if (totalPantryBase >= requiredBase) {
                 matchedCount++
             } else {
@@ -136,7 +144,7 @@ object RecipeMatcher {
                 missingList.isEmpty() ->
                     MatchStatus.CAN_MAKE
 
-                missingList.size == 1 ->
+                missingList.size in 1..2 ->
                     MatchStatus.ALMOST_READY
 
                 else ->

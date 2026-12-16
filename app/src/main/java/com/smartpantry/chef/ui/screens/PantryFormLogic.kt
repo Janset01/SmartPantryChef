@@ -181,5 +181,5 @@ internal fun parsePositivePantryQuantity(
         .trim()
         .replace(",", ".")
         .toDoubleOrNull()
-        ?.takeIf { it > 0.0 }
+        ?.takeIf { it.isFinite() && it > 0.0 }
 }

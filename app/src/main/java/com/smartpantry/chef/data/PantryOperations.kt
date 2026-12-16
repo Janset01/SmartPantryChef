@@ -1,0 +1,119 @@
+package com.smartpantry.chef.data
+
+import androidx.room.*
+import com.smartpantry.chef.ui.screens.pantryConvertQuantity
+import com.smartpantry.chef.ui.screens.pantryIngredientNamesMatch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
+
+val storageLocations = listOf("Buzdolabı", "Dondurucu", "Kiler", "Baharatlık")
+fun pantryDate(value: String): LocalDate? = runCatching {
+    LocalDate.parse(value, DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT))
+}.getOrNull()
+
+fun Ingredient.isUsableForCooking(today: LocalDate = LocalDate.now()): Boolean =
+    remainingQuantity > 0 && (expirationDate.isBlank() || pantryDate(expirationDate)?.let { !it.isBefore(today) } == true)
+
+@Entity(tableName = "pantry_operations")
+data class PantryOperation(@PrimaryKey val operationId: String, val description: String, val createdAt: Long)
+
+@Dao
+interface PantryOperationDao {
+    @Query("SELECT * FROM pantry_operations WHERE operationId = :id")
+    suspend fun find(id: String): PantryOperation?
+    @Insert suspend fun insert(operation: PantryOperation)
+    @Query("SELECT * FROM pantry_operations ORDER BY createdAt DESC LIMIT 1")
+    suspend fun latest(): PantryOperation?
+}
+
+/** Build the entire deduction first: insufficient stock never produces partial writes. */
+fun planConsumption(required: List<RecipeIngredient>, pantry: List<Ingredient>): List<Ingredient>? {
+    if (required.isEmpty()) return null
+    val available = pantry.associateBy { it.id }.toMutableMap()
+    val changed = mutableSetOf<Int>()
+    for (item in required) {
+        if (!item.quantity.isFinite() || item.quantity < 0) return null
+        var needed = item.quantity
+        val batches = available.values.filter { it.isUsableForCooking() && pantryIngredientNamesMatch(it.name, item.name) }
+            .sortedBy { pantryDate(it.expirationDate) ?: LocalDate.MAX }
+        for (batch in batches) {
+            val amount = pantryConvertQuantity(batch.remainingQuantity, batch.unit, item.unit) ?: continue
+            val used = minOf(needed, amount)
+            if (used <= 0) continue
+            val remaining = batch.remainingQuantity - (pantryConvertQuantity(used, item.unit, batch.unit) ?: return null)
+            available[batch.id] = batch.copy(remainingQuantity = remaining.coerceAtLeast(0.0))
+            changed += batch.id
+            needed -= used
+        }
+        if (needed > 0.000001) return null
+    }
+    return changed.map { available.getValue(it) }
+}
+
+class PantryRepository(private val db: AppDatabase) {
+    suspend fun update(item: Ingredient) = db.withTransaction {
+        db.ingredientDao().updateIngredient(item)
+        record("${item.name} düzenlendi • ${item.storageLocation}")
+    }
+
+    suspend fun remove(item: Ingredient) = db.withTransaction {
+        db.ingredientDao().deleteIngredient(item)
+        record("${item.name} silindi")
+    }
+
+    private suspend fun record(description: String) {
+        db.pantryOperationDao().insert(PantryOperation(java.util.UUID.randomUUID().toString(), description, System.currentTimeMillis()))
+    }
+
+    suspend fun useBatch(id: Int, amount: Double, operationId: String): Boolean = db.withTransaction {
+        if (db.pantryOperationDao().find(operationId) != null) return@withTransaction true
+        val item = db.ingredientDao().getAllIngredients().firstOrNull { it.id == id } ?: return@withTransaction false
+        if (!amount.isFinite() || amount <= 0 || amount > item.remainingQuantity) return@withTransaction false
+        db.ingredientDao().updateIngredient(item.copy(remainingQuantity = item.remainingQuantity - amount))
+        db.pantryOperationDao().insert(PantryOperation(operationId, "${item.name} kullanıldı", System.currentTimeMillis()))
+        true
+    }
+
+    suspend fun add(incoming: Ingredient, operationId: String): Boolean = db.withTransaction {
+        if (db.pantryOperationDao().find(operationId) != null) return@withTransaction false
+        require(incoming.name.isNotBlank() && incoming.remainingQuantity.isFinite() && incoming.remainingQuantity > 0)
+        require(incoming.expirationDate.isBlank() || pantryDate(incoming.expirationDate) != null)
+        val old = db.ingredientDao().getAllIngredients().firstOrNull {
+            pantryIngredientNamesMatch(it.name, incoming.name) && it.storageLocation == incoming.storageLocation &&
+                it.expirationDate == incoming.expirationDate && it.dateType == incoming.dateType &&
+                it.purchaseDate == incoming.purchaseDate && pantryConvertQuantity(incoming.remainingQuantity, incoming.unit, it.unit) != null
+        }
+        if (old == null) db.ingredientDao().insertIngredient(incoming)
+        else {
+            val amount = pantryConvertQuantity(incoming.remainingQuantity, incoming.unit, old.unit)!!
+            db.ingredientDao().updateIngredient(old.copy(initialQuantity = old.initialQuantity + amount, remainingQuantity = old.remainingQuantity + amount))
+        }
+        db.pantryOperationDao().insert(PantryOperation(operationId, "${incoming.name} eklendi • ${incoming.storageLocation}", System.currentTimeMillis()))
+        true
+    }
+
+    suspend fun consume(required: List<RecipeIngredient>, operationId: String, title: String): Boolean = db.withTransaction {
+        if (db.pantryOperationDao().find(operationId) != null) return@withTransaction true
+        val changes = planConsumption(required, db.ingredientDao().getAllIngredients()) ?: return@withTransaction false
+        changes.forEach { db.ingredientDao().updateIngredient(it) }
+        db.pantryOperationDao().insert(PantryOperation(operationId, "$title • Yaptım", System.currentTimeMillis()))
+        true
+    }
+
+    suspend fun addShopping(name: String, quantity: Double, unit: String, minimum: Boolean = false) = db.withTransaction {
+        require(quantity.isFinite() && quantity > 0 && name.isNotBlank())
+        val old = db.shoppingItemDao().getAllShoppingItems().firstOrNull {
+            !it.isPurchased && pantryIngredientNamesMatch(it.name, name) && pantryConvertQuantity(quantity, unit, it.unit) != null
+        }
+        if (old == null) db.shoppingItemDao().insertShoppingItem(ShoppingItem(name = name.trim(), quantity = quantity, unit = unit))
+        else db.shoppingItemDao().updateShoppingItem(old.copy(quantity = if (minimum) maxOf(old.quantity, pantryConvertQuantity(quantity, unit, old.unit)!!) else old.quantity + pantryConvertQuantity(quantity, unit, old.unit)!!))
+    }
+
+    suspend fun transfer(item: ShoppingItem, date: String, location: String, quantity: Double, unit: String) = db.withTransaction {
+        val current = db.shoppingItemDao().getAllShoppingItems().firstOrNull { it.id == item.id } ?: return@withTransaction
+        add(Ingredient(name = current.name, initialQuantity = quantity, remainingQuantity = quantity, unit = unit,
+            expirationDate = date, storageLocation = location), "shopping:${item.id}")
+        db.shoppingItemDao().deleteShoppingItem(current)
+    }
+}

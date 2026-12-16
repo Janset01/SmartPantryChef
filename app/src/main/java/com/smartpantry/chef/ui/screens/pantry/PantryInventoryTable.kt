@@ -819,7 +819,7 @@ private fun PantryTableRow(
 
         Text(
             text =
-                ingredient.name,
+                "${ingredient.name} • ${ingredient.storageLocation}",
             modifier =
                 Modifier
                     .width(170.dp)

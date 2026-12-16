@@ -98,20 +98,18 @@ private fun pantryPressScale(source: MutableInteractionSource): Float {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantryScreen(
+fun PantryStockScreen(
     onShowRecipeSuggestions: () -> Unit,
     onShowShoppingList: () -> Unit,
     onOpenPackageScanner: () -> Unit,
     onOpenReceiptScanner: () -> Unit,
     onOpenBarcodeScanner: () -> Unit,
     importedProduct: ScannedPantryProduct? = null,
-    onImportedProductConsumed: () -> Unit = {}
+    onImportedProductConsumed: () -> Unit = {},
+    initialLocation: String = "Tümü",
+    startManual: Boolean = false
 ) {
 
-    val suggestionPress = remember { MutableInteractionSource() }
-    val suggestionScale = pantryPressScale(suggestionPress)
-    val shoppingPress = remember { MutableInteractionSource() }
-    val shoppingScale = pantryPressScale(shoppingPress)
     val datePress = remember { MutableInteractionSource() }
     val dateScale = pantryPressScale(datePress)
     val addPress = remember { MutableInteractionSource() }
@@ -150,9 +148,13 @@ fun PantryScreen(
     var expirationDate by remember {
         mutableStateOf("")
     }
-    var showManualForm by remember { mutableStateOf(false) }
-    var pantrySearch by remember { mutableStateOf("") }
-    var pantryFilter by remember { mutableStateOf("Tümü") }
+    var showManualForm by remember { mutableStateOf(startManual) }
+    var dateFilter by remember { mutableStateOf("Tümü") }
+    var locationFilter by remember { mutableStateOf(initialLocation) }
+    var storage by remember { mutableStateOf("Buzdolabı") }
+    var purchase by remember { mutableStateOf("") }
+    var dateKind by remember { mutableStateOf("SKT") }
+    var saving by remember { mutableStateOf(false) }
 
     LaunchedEffect(importedProduct) {
         importedProduct?.let { scanned ->
@@ -278,93 +280,25 @@ fun PantryScreen(
             .padding(20.dp)
     ) {
 
-        Text(
-            text = "🧊 Buzdolabım",
-            fontSize = 30.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = pantryInk
-        )
-
-        Spacer(
-            modifier = Modifier.height(6.dp)
-        )
-
-        Text(
-            text = "Stoklarını ve kalan miktarlarını takip et",
-            fontSize = 15.sp,
-            color = Color(0xFF88756A)
-        )
-
-        Spacer(
-            modifier = Modifier.height(18.dp)
-        )
-
-        val expiryWarnings =
-            buildPantryExpiryWarnings(ingredients)
-
-        if (expiryWarnings.isNotEmpty()) {
-
-            ExpiryWarningCard(
-                warnings = expiryWarnings
-            )
-
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
-        }
-
-        Button(
-            onClick = onShowRecipeSuggestions,
-            modifier = Modifier.fillMaxWidth().height(50.dp)
-                .graphicsLayer { scaleX = suggestionScale; scaleY = suggestionScale }
-                .clip(RoundedCornerShape(18.dp))
-                .background(pantryButtonGradient),
-            interactionSource = suggestionPress,
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
-        ) {
-            Text("🍳 Elimdekilerle Ne Yapabilirim?", fontWeight = FontWeight.Bold)
-        }
-
-        Spacer(
-            modifier = Modifier.height(10.dp)
-        )
-
-        OutlinedButton(
-            onClick = onShowShoppingList,
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-                .graphicsLayer { scaleX = shoppingScale; scaleY = shoppingScale },
-            interactionSource = shoppingPress,
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Text("🛒 Alışveriş Listem", color = pantryOrange, fontWeight = FontWeight.Bold)
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        Text("Ürün Ekle", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = pantryInk)
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PantryActionTile("✎", "Manuel Ekle", "Bilgileri kendin gir", Modifier.weight(1f)) { showManualForm = !showManualForm }
-            PantryActionTile("▤", "Fiş Tara", "Fişten toplu ürün ekle", Modifier.weight(1f), onOpenReceiptScanner)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PantryActionTile("▣", "Ürün Tara", "Ambalajdan tarih oku", Modifier.weight(1f), onOpenPackageScanner)
-            PantryActionTile("▥", "Barkod Okut", "Barkoddan bilgi al", Modifier.weight(1f), onOpenBarcodeScanner)
-        }
-        Spacer(Modifier.height(16.dp))
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0E5))) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("▣", fontSize = 25.sp, color = pantryOrange)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Stok Durumu", fontWeight = FontWeight.Bold, color = pantryInk)
-                    Text("Toplam ${ingredients.size} ürün", color = Color(0xFF80695C), fontSize = 12.sp)
-                }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (listOf("Tümü") + com.smartpantry.chef.data.storageLocations + ingredients.map { it.storageLocation }.distinct()).distinct().forEach { location ->
+                FilterChip(selected = locationFilter == location, onClick = { locationFilter = location }, label = { Text(location) })
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            listOf("Tümü", "Yaklaşan", "Tarihi geçen", "Azalan").forEach { filter ->
+                FilterChip(selected = dateFilter == filter, onClick = { dateFilter = filter }, label = { Text(filter) })
+            }
+        }
+        TextButton(onClick = {
+            scope.launch {
+                ingredients.filter { it.remainingQuantity <= it.initialQuantity * 0.2 }.forEach { item ->
+                    com.smartpantry.chef.data.PantryRepository(database).addShopping(item.name, (item.initialQuantity - item.remainingQuantity).coerceAtLeast(0.001), item.unit, minimum = true)
+                }
+                Toast.makeText(context, "Azalan ürünler alışveriş listesine eklendi", Toast.LENGTH_SHORT).show()
+            }
+        }) { Text("Azalanları alışverişe ekle") }
+        if (!showManualForm) TextButton(onClick = { showManualForm = true }) { Text("Elle ürün ekle") }
         if (showManualForm) {
         // ------------------------------------------------
         // YENİ MALZEME KARTI
@@ -514,6 +448,19 @@ fun PantryScreen(
                 // SON KULLANMA TARİHİ
                 // ------------------------------------------------
 
+                Text("Kategori: ${com.smartpantry.chef.data.IngredientCategoryClassifier.classify(name).mainCategory.title}")
+                TextButton(onClick = { storage = com.smartpantry.chef.data.suggestedStorage(name) }) { Text("Önerilen konum: ${com.smartpantry.chef.data.suggestedStorage(name)}") }
+                OutlinedTextField(storage, { storage = it }, label = { Text("Saklama konumu") }, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    com.smartpantry.chef.data.storageLocations.forEach { place ->
+                        TextButton(onClick = { storage = place }) { Text(place) }
+                    }
+                }
+                OutlinedTextField(purchase, { purchase = it }, label = { Text("Satın alma tarihi (isteğe bağlı, GG.AA.YYYY)") }, modifier = Modifier.fillMaxWidth())
+                Row {
+                    listOf("SKT", "TETT").forEach { kind -> FilterChip(selected = dateKind == kind, onClick = { dateKind = kind }, label = { Text(kind) }) }
+                    TextButton(onClick = { expirationDate = "" }) { Text("Tarihi kaldır") }
+                }
                 OutlinedTextField(
                     value = expirationDate,
                     onValueChange = {},
@@ -560,8 +507,7 @@ fun PantryScreen(
 
                         if (
                             name.isBlank() ||
-                            quantity.isBlank() ||
-                            expirationDate.isBlank()
+                            quantity.isBlank()
                         ) {
 
                             Toast.makeText(
@@ -580,7 +526,7 @@ fun PantryScreen(
 
                         if (
                             parsedQuantity == null ||
-                            parsedQuantity <= 0
+                            !parsedQuantity.isFinite() || parsedQuantity <= 0
                         ) {
 
                             Toast.makeText(
@@ -592,35 +538,25 @@ fun PantryScreen(
                             return@Button
                         }
 
+                        if (saving) return@Button
+                        if (storage.isBlank() || (purchase.isNotBlank() && com.smartpantry.chef.data.pantryDate(purchase) == null)) {
+                            Toast.makeText(context, "Konum ve satın alma tarihini kontrol et", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        saving = true
                         scope.launch {
-
-                            val merged =
-                                addOrMergePantryIngredient(
-                                    ingredientDao = ingredientDao,
-                                    incomingName = name.trim(),
-                                    incomingQuantity = parsedQuantity,
-                                    incomingUnit = selectedUnit,
-                                    incomingExpirationDate = expirationDate
-                                )
-
-                            ingredients =
-                                ingredientDao
-                                    .getAllIngredients()
-
-                            name = ""
-                            quantity = ""
-                            selectedUnit = "Adet"
-                            expirationDate = ""
-
-                            Toast.makeText(
-                                context,
-                                if (merged) {
-                                    "Mevcut stokla birleştirildi 🧊➕✅"
-                                } else {
-                                    "Malzeme eklendi ✅"
-                                },
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            try {
+                                com.smartpantry.chef.data.PantryRepository(database).add(
+                                    Ingredient(name = name.trim(), initialQuantity = parsedQuantity, remainingQuantity = parsedQuantity,
+                                        unit = selectedUnit, expirationDate = expirationDate, storageLocation = storage.trim(), purchaseDate = purchase, dateType = dateKind),
+                                    java.util.UUID.randomUUID().toString())
+                                ingredients = ingredientDao.getAllIngredients()
+                                name = ""; quantity = ""; expirationDate = ""; purchase = ""
+                                showManualForm = false
+                                Toast.makeText(context, "Malzeme kaydedildi", Toast.LENGTH_SHORT).show()
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (_: Exception) { Toast.makeText(context, "Kaydedilemedi. Tekrar dene.", Toast.LENGTH_LONG).show() }
+                            finally { saving = false }
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
@@ -660,7 +596,15 @@ fun PantryScreen(
         )
 
         PantryInventoryTable(
-            ingredients = ingredients,
+            ingredients = ingredients.filter { locationFilter == "Tümü" || it.storageLocation == locationFilter }.filter {
+                val date = com.smartpantry.chef.data.pantryDate(it.expirationDate)
+                when (dateFilter) {
+                    "Yaklaşan" -> date != null && date >= java.time.LocalDate.now() && date <= java.time.LocalDate.now().plusDays(5)
+                    "Tarihi geçen" -> date != null && date < java.time.LocalDate.now()
+                    "Azalan" -> it.remainingQuantity <= it.initialQuantity * 0.2
+                    else -> true
+                }
+            },
 
             onUseClick = { ingredient ->
                 ingredientToUse =
@@ -688,6 +632,7 @@ fun PantryScreen(
     // ------------------------------------------------
 
     ingredientToUse?.let { ingredient ->
+        val operationId = remember(ingredient.id) { java.util.UUID.randomUUID().toString() }
 
         UseIngredientDialog(
             ingredient = ingredient,
@@ -723,20 +668,11 @@ fun PantryScreen(
                     return@UseIngredientDialog
                 }
 
-                val updatedIngredient =
-                    ingredient.copy(
-                        remainingQuantity =
-                            ingredient.remainingQuantity -
-                                    amountUsed
-                    )
-
                 scope.launch {
-
-                    ingredientDao
-                        .updateIngredient(
-                            updatedIngredient
-                        )
-
+                    if (!com.smartpantry.chef.data.PantryRepository(database).useBatch(ingredient.id, amountUsed, operationId)) {
+                        Toast.makeText(context, "Stok değişti. Miktarı kontrol et.", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
                     ingredients =
                         ingredientDao
                             .getAllIngredients()
@@ -770,10 +706,7 @@ fun PantryScreen(
 
                 scope.launch {
 
-                    ingredientDao
-                        .updateIngredient(
-                            updatedIngredient
-                        )
+                    com.smartpantry.chef.data.PantryRepository(database).update(updatedIngredient)
 
                     ingredients =
                         ingredientDao
@@ -808,10 +741,7 @@ fun PantryScreen(
 
                 scope.launch {
 
-                    ingredientDao
-                        .deleteIngredient(
-                            ingredient
-                        )
+                    com.smartpantry.chef.data.PantryRepository(database).remove(ingredient)
 
                     ingredients =
                         ingredientDao
@@ -970,276 +900,4 @@ private fun UseIngredientDialog(
             }
         }
     )
-}
-
-private suspend fun addOrMergePantryIngredient(
-    ingredientDao: com.smartpantry.chef.data.IngredientDao,
-    incomingName: String,
-    incomingQuantity: Double,
-    incomingUnit: String,
-    incomingExpirationDate: String
-): Boolean {
-
-    val matchingIngredients =
-        ingredientDao
-            .getAllIngredients()
-            .filter { existing ->
-                pantryIngredientNamesMatch(
-                    existing.name,
-                    incomingName
-                ) &&
-                        pantryExpirationDatesMatch(
-                            existing.expirationDate,
-                            incomingExpirationDate
-                        ) &&
-                        pantryCanConvertUnits(
-                            fromUnit = incomingUnit,
-                            toUnit = existing.unit
-                        )
-            }
-
-    if (matchingIngredients.isEmpty()) {
-
-        ingredientDao.insertIngredient(
-            Ingredient(
-                name = incomingName,
-                initialQuantity = incomingQuantity,
-                remainingQuantity = incomingQuantity,
-                unit = incomingUnit,
-                expirationDate = incomingExpirationDate
-            )
-        )
-
-        return false
-    }
-
-    val mainIngredient =
-        matchingIngredients.first()
-
-    var totalInitial =
-        mainIngredient.initialQuantity
-
-    var totalRemaining =
-        mainIngredient.remainingQuantity
-
-    var finalImageUri =
-        mainIngredient.imageUri
-
-    matchingIngredients
-        .drop(1)
-        .forEach { duplicate ->
-
-            pantryConvertQuantity(
-                duplicate.initialQuantity,
-                duplicate.unit,
-                mainIngredient.unit
-            )?.let {
-                totalInitial += it
-            }
-
-            pantryConvertQuantity(
-                duplicate.remainingQuantity,
-                duplicate.unit,
-                mainIngredient.unit
-            )?.let {
-                totalRemaining += it
-            }
-
-            if (
-                finalImageUri.isNullOrBlank() &&
-                !duplicate.imageUri.isNullOrBlank()
-            ) {
-                finalImageUri = duplicate.imageUri
-            }
-        }
-
-    val incomingConverted =
-        pantryConvertQuantity(
-            incomingQuantity,
-            incomingUnit,
-            mainIngredient.unit
-        ) ?: incomingQuantity
-
-    ingredientDao.updateIngredient(
-        mainIngredient.copy(
-            initialQuantity =
-                totalInitial + incomingConverted,
-            remainingQuantity =
-                totalRemaining + incomingConverted,
-            imageUri = finalImageUri
-        )
-    )
-
-    matchingIngredients
-        .drop(1)
-        .forEach { duplicate ->
-            ingredientDao.deleteIngredient(
-                duplicate
-            )
-        }
-
-    return true
-}
-
-private data class PantryExpiryWarning(
-    val ingredientName: String,
-    val daysLeft: Long
-)
-
-@Composable
-private fun ExpiryWarningCard(
-    warnings: List<PantryExpiryWarning>
-) {
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFFFFF3E0)
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
-    ) {
-
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-
-            Text(
-                text = "⏰ Son Kullanma Uyarıları",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF5D4524)
-            )
-
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
-
-            warnings.take(5).forEach { warning ->
-
-                Text(
-                    text = pantryExpiryWarningText(warning),
-                    fontSize = 14.sp,
-                    color = Color(0xFF5D4524)
-                )
-
-                Spacer(
-                    modifier = Modifier.height(5.dp)
-                )
-            }
-        }
-    }
-}
-
-private fun buildPantryExpiryWarnings(
-    ingredients: List<Ingredient>
-): List<PantryExpiryWarning> {
-
-    val formatter =
-        SimpleDateFormat(
-            "dd.MM.yyyy",
-            Locale.getDefault()
-        ).apply {
-            isLenient = false
-        }
-
-    val today =
-        Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-
-    return ingredients
-        .mapNotNull { ingredient ->
-
-            if (ingredient.remainingQuantity <= 0.0) {
-                return@mapNotNull null
-            }
-
-            val expiration =
-                try {
-                    formatter.parse(
-                        ingredient.expirationDate
-                    )
-                } catch (_: Exception) {
-                    null
-                } ?: return@mapNotNull null
-
-            val expirationCalendar =
-                Calendar.getInstance().apply {
-                    time = expiration
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-
-            val daysLeft =
-                TimeUnit.MILLISECONDS.toDays(
-                    expirationCalendar.timeInMillis -
-                            today.timeInMillis
-                )
-
-            if (daysLeft in 0L..5L) {
-                PantryExpiryWarning(
-                    ingredientName = ingredient.name,
-                    daysLeft = daysLeft
-                )
-            } else {
-                null
-            }
-        }
-        .sortedBy {
-            it.daysLeft
-        }
-}
-
-private fun pantryExpiryWarningText(
-    warning: PantryExpiryWarning
-): String {
-
-    return when (warning.daysLeft) {
-
-        0L ->
-            "🔴 ${warning.ingredientName} bugün tüketilmeli."
-
-        1L ->
-            "🔴 ${warning.ingredientName} süresi yarın doluyor."
-
-        2L ->
-            "🟠 ${warning.ingredientName} son kullanma tarihine 2 gün kaldı."
-
-        3L ->
-            "🟡 ${warning.ingredientName} son kullanma tarihine 3 gün kaldı."
-
-        4L ->
-            "🟡 ${warning.ingredientName} son kullanma tarihine 4 gün kaldı."
-
-        else ->
-            "⚠️ ${warning.ingredientName} son kullanma tarihine 5 gün kaldı."
-    }
-}
-
-@Composable
-private fun PantryActionTile(
-    symbol: String, title: String, subtitle: String,
-    modifier: Modifier = Modifier, onClick: () -> Unit
-) {
-    Card(modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFDF9)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
-        Column(Modifier.fillMaxWidth().height(128.dp).padding(9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(symbol, fontSize = 30.sp, color = pantryOrange)
-            Spacer(Modifier.height(5.dp))
-            Text(title, fontWeight = FontWeight.Bold, color = pantryInk, fontSize = 14.sp)
-            Text(subtitle, fontSize = 10.sp, color = Color(0xFF80695C), maxLines = 2,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 13.sp)
-        }
-    }
 }

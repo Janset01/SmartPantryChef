@@ -1,0 +1,80 @@
+package com.smartpantry.chef
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import com.smartpantry.chef.data.*
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PantryStorageTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun inventoryAndOperationIdsSurviveDatabaseReopen() = runBlocking {
+        val name = "pantry-reopen-test.db"
+        context.deleteDatabase(name)
+        fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name).build()
+        val stock = Ingredient(name = "Süt", initialQuantity = 1.0, remainingQuantity = 1.0, unit = "Litre", expirationDate = "", purchaseDate = "16.12.2026", dateType = "TETT")
+        try {
+            open().let { db -> try { PantryRepository(db).add(stock, "persistent-import") } finally { db.close() } }
+            open().let { db -> try {
+                assertFalse(PantryRepository(db).add(stock, "persistent-import"))
+                val restored = db.ingredientDao().getAllIngredients().single()
+                assertEquals(1.0, restored.remainingQuantity, 0.0)
+                assertEquals("16.12.2026", restored.purchaseDate)
+                assertEquals("TETT", restored.dateType)
+            } finally { db.close() } }
+        } finally { context.deleteDatabase(name) }
+    }
+
+    @Test fun transactionsKeepLocationsSeparateAndDeduplicateConcurrentConsumption() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val repo = PantryRepository(db)
+            val item = Ingredient(name = "Çilek", initialQuantity = 500.0, remainingQuantity = 500.0, unit = "Gram", expirationDate = "")
+            repo.add(item, "first")
+            repo.add(item, "first")
+            repo.add(item.copy(storageLocation = "Dondurucu"), "second")
+            assertEquals(2, db.ingredientDao().getAllIngredients().size)
+            val required = listOf(RecipeIngredient(recipeId = 1, name = "Çilek", quantity = 0.6, unit = "Kilogram"))
+            coroutineScope { (1..2).map { async { repo.consume(required, "one-meal", "Tatlı") } }.awaitAll() }
+            assertEquals(400.0, db.ingredientDao().getAllIngredients().sumOf { it.remainingQuantity }, 0.001)
+            assertFalse(repo.consume(required, "another-meal", "Tatlı"))
+            assertEquals(400.0, db.ingredientDao().getAllIngredients().sumOf { it.remainingQuantity }, 0.001)
+            repo.addShopping("Süt", 1.0, "Litre")
+            repo.addShopping("Süt", 500.0, "Mililitre")
+            val shopping = db.shoppingItemDao().getAllShoppingItems().single()
+            assertEquals(1.5, shopping.quantity, 0.001)
+            repo.transfer(shopping, "", "Buzdolabı", 2.0, "Litre")
+            repo.transfer(shopping, "", "Buzdolabı", 2.0, "Litre")
+            assertTrue(db.shoppingItemDao().getAllShoppingItems().isEmpty())
+            assertEquals(2.0, db.ingredientDao().getAllIngredients().first { it.name == "Süt" }.remainingQuantity, 0.001)
+        } finally { db.close() }
+    }
+
+    @Test fun migrationPreservesOldStockAndAddsIndependentLocation() {
+        val name = "pantry-v17-migration-test.db"
+        context.deleteDatabase(name)
+        fun helper(version: Int) = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(object : SupportSQLiteOpenHelper.Callback(version) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE ingredients (id INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL, remainingQuantity REAL NOT NULL)")
+                    db.execSQL("INSERT INTO ingredients VALUES (7, 'Eski stok', 2.5)")
+                }
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) { AppDatabase.MIGRATION_16_17.migrate(db) }
+            }).build())
+        try {
+            helper(16).use { it.writableDatabase }
+            helper(17).use { upgraded -> upgraded.writableDatabase.query("SELECT id, remainingQuantity, storageLocation, purchaseDate, dateType FROM ingredients").use {
+                assertTrue(it.moveToFirst()); assertEquals(7, it.getInt(0)); assertEquals(2.5, it.getDouble(1), 0.0)
+                assertEquals("Buzdolabı", it.getString(2)); assertEquals("", it.getString(3)); assertEquals("SKT", it.getString(4))
+            } }
+        } finally { context.deleteDatabase(name) }
+    }
+}

@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecipeEngagement::class,
         RecipeComment::class,
         ShoppingItem::class,
-        RecipeViewEvent::class
+        RecipeViewEvent::class,
+        PantryOperation::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun recipeDao(): RecipeDao
 
     abstract fun ingredientDao(): IngredientDao
+    abstract fun pantryOperationDao(): PantryOperationDao
 
     abstract fun recipeIngredientDao(): RecipeIngredientDao
 
@@ -202,6 +204,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE ingredients ADD COLUMN storageLocation TEXT NOT NULL DEFAULT 'Buzdolabı'")
+                database.execSQL("ALTER TABLE ingredients ADD COLUMN purchaseDate TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE ingredients ADD COLUMN dateType TEXT NOT NULL DEFAULT 'SKT'")
+                database.execSQL("CREATE TABLE IF NOT EXISTS pantry_operations (operationId TEXT NOT NULL PRIMARY KEY, description TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
 
             return INSTANCE ?: synchronized(this) {
@@ -223,9 +234,9 @@ abstract class AppDatabase : RoomDatabase() {
                             MIGRATION_12_13,
                             MIGRATION_13_14,
                             MIGRATION_14_15,
-                            MIGRATION_15_16
+                            MIGRATION_15_16,
+                            MIGRATION_16_17
                         )
-                        .fallbackToDestructiveMigration()
                         .build()
 
                 INSTANCE = instance

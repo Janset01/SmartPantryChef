@@ -124,7 +124,7 @@ fun PackageDateScannerScreen(
             recognizer.process(InputImage.fromFilePath(context, photo))
                 .addOnSuccessListener { value ->
                     readText = value.text
-                    if (Regex("""(?i)\bS[ÜU]T\b""").containsMatchIn(value.text)) productName = "Süt"
+                    com.smartpantry.chef.data.parsePackageProductName(value.text)?.let { productName = it }
                     parsePackageAmount(value.text)?.let { (q, u) -> quantity = q; unit = u }
                     parseLabelledDate(value.text)?.let { (value, type) -> date = value; dateType = type }
                     stage = 2
@@ -160,9 +160,11 @@ fun PackageDateScannerScreen(
             df.parse(date)?.let { df.format(it) == date } ?: false
         }.getOrDefault(false)
     }
-    val category = if (Regex("""(?i)s[üu]t|yoğurt|peynir|ayran|tereyağ|krema""").containsMatchIn(productName)) "Süt Ürünleri" else "Otomatik kategori"
-    val complete = productName.isNotBlank() &&
-        (quantity.replace(",", ".").toDoubleOrNull() ?: 0.0) > 0 && parsedDate && dateType == "SKT"
+    val category = com.smartpantry.chef.data.IngredientCategoryClassifier.classify(productName).mainCategory.title
+    var location by remember { mutableStateOf("Buzdolabı") }
+    val operationId = remember { java.util.UUID.randomUUID().toString() }
+    val complete = com.smartpantry.chef.data.ScannedFoodValidator.classify(productName) != com.smartpantry.chef.data.ScannedFoodStatus.NOT_FOOD && location.isNotBlank() && productName.isNotBlank() &&
+        parsePositivePantryQuantity(quantity) != null && (date.isBlank() || (parsedDate && dateType in listOf("SKT", "TETT")))
 
     Column(Modifier.fillMaxSize().background(Color(0xFFFFF8F2))) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,9 +243,14 @@ fun PackageDateScannerScreen(
                 }
                 OutlinedTextField(date, { date = it }, label = { Text("Ambalajdaki tarih • GG.AA.YYYY") },
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
-                Text("Tarih türü: $dateType", fontSize = 13.sp, color = scannerInk)
-                if (dateType != "SKT") Text("SKT okunamadı veya tarih TETT. Yanlış son kullanma bildirimi oluşturmamak için kaydetmeden önce SKT'yi okut.",
+                Row {
+                    listOf("SKT", "TETT").forEach { kind -> TextButton(onClick = { dateType = kind }) { Text(if (dateType == kind) "✓ $kind" else kind) } }
+                }
+                if (dateType != "SKT") Text("Tarih türünü ambalajdan doğrula. TETT ve SKT farklıdır; okunamayan tarihi boş bırakabilirsin.",
                     color = Color(0xFFAC3E1F), fontSize = 12.sp)
+                TextButton(onClick = { location = com.smartpantry.chef.data.suggestedStorage(productName) }) { Text("Önerilen konum: ${com.smartpantry.chef.data.suggestedStorage(productName)}") }
+                OutlinedTextField(location, { location = it }, label = { Text("Saklama konumu") }, modifier = Modifier.fillMaxWidth())
+                TextButton(onClick = { date = "" }) { Text("Tarih olmadan devam et") }
                 Text("Kategori: $category", fontWeight = FontWeight.SemiBold, color = scannerInk)
                 OutlinedButton(onClick = ::openCamera, modifier = Modifier.fillMaxWidth()) { Text("📷 Diğer yüzü / SKT'yi yeniden tara") }
                 OutlinedButton(onClick = { gallery.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("Galeriden başka fotoğraf seç") }
@@ -265,11 +272,11 @@ fun PackageDateScannerScreen(
                                 }.getOrNull()
                             }
                             val amount = quantity.replace(",", ".").toDouble()
-                            db.ingredientDao().insertIngredient(Ingredient(
+                            com.smartpantry.chef.data.PantryRepository(db).add(Ingredient(
                                 name = productName.trim(), initialQuantity = amount,
                                 remainingQuantity = amount, unit = unit,
-                                expirationDate = date, imageUri = stableImage
-                            ))
+                                expirationDate = date, imageUri = stableImage, storageLocation = location, dateType = dateType
+                            ), operationId)
                             saved = true
                             onBack()
                         } catch (e: Exception) {

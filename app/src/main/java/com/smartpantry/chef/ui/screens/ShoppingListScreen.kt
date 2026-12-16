@@ -26,6 +26,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,6 +80,11 @@ fun ShoppingListScreen(
         mutableStateOf<List<ShoppingItem>>(emptyList())
     }
 
+    var adding by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }
+    var addName by remember { mutableStateOf("") }
+    var addAmount by remember { mutableStateOf("1") }
+    var addUnit by remember { mutableStateOf("Adet") }
     var refreshList by remember {
         mutableIntStateOf(0)
     }
@@ -131,6 +137,7 @@ fun ShoppingListScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        TextButton(onClick = { showAdd = true }) { Text("+ Ürün ekle") }
         if (shoppingItems.isEmpty()) {
 
             Card(
@@ -179,7 +186,7 @@ fun ShoppingListScreen(
             ) {
 
                 items(
-                    items = shoppingItems,
+                    items = shoppingItems.sortedWith(compareBy<ShoppingItem> { it.isPurchased }.thenBy { com.smartpantry.chef.data.IngredientCategoryClassifier.classify(it.name).mainCategory.order }.thenBy { it.name }),
                     key = { it.id }
                 ) { item ->
 
@@ -232,26 +239,43 @@ fun ShoppingListScreen(
         }
     }
 
+    if (showAdd) AlertDialog(onDismissRequest = { showAdd = false }, title = { Text("Alışverişe ürün ekle") }, text = {
+        Column {
+            OutlinedTextField(addName, { addName = it }, label = { Text("Ürün adı") })
+            OutlinedTextField(addAmount, { addAmount = it }, label = { Text("Miktar") })
+            OutlinedTextField(addUnit, { addUnit = it }, label = { Text("Birim") })
+        }
+    }, confirmButton = { TextButton(enabled = !adding && addName.isNotBlank() && addUnit.isNotBlank() && parsePositivePantryQuantity(addAmount) != null, onClick = {
+        val quantity = parsePositivePantryQuantity(addAmount)
+        if (quantity != null && !adding) {
+            val name = addName; val unit = addUnit
+            adding = true
+            scope.launch {
+                try {
+                    com.smartpantry.chef.data.PantryRepository(database).addShopping(name, quantity, unit)
+                    showAdd = false; addName = ""; refreshList++
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { Toast.makeText(context, "Kaydedilemedi. Tekrar dene.", Toast.LENGTH_LONG).show() }
+                finally { adding = false }
+            }
+        }
+    }) { Text("Ekle") } }, dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Vazgeç") } })
     itemToAddToPantry?.let { item ->
         AddShoppingItemToPantryDialog(
             item = item,
             onDismiss = {
                 itemToAddToPantry = null
             },
-            onConfirm = { expirationDate ->
+            onConfirm = { expirationDate, location, quantity, unit ->
                 scope.launch {
-
-                    val merged =
-                        addOrMergeShoppingItemIntoPantry(
-                            ingredientDao = ingredientDao,
-                            item = item,
-                            expirationDate = expirationDate
-                        )
-
-                    shoppingItemDao.deleteShoppingItem(
-                        item
-                    )
-
+                    try { com.smartpantry.chef.data.PantryRepository(database).transfer(item, expirationDate, location, quantity, unit) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) {
+                        itemToAddToPantry = null
+                        Toast.makeText(context, "Aktarılamadı. Ürün listede korunuyor; tekrar deneyebilirsin.", Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    val merged = false
                     itemToAddToPantry = null
                     refreshList++
 
@@ -415,10 +439,14 @@ private fun ShoppingItemCard(
 private fun AddShoppingItemToPantryDialog(
     item: ShoppingItem,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String, String, Double, String) -> Unit
 ) {
     val context = LocalContext.current
 
+    var location by remember(item.id) { mutableStateOf("Buzdolabı") }
+    var actualAmount by remember(item.id) { mutableStateOf(item.quantity.toString()) }
+    var actualUnit by remember(item.id) { mutableStateOf(item.unit) }
+    var submitted by remember(item.id) { mutableStateOf(false) }
     var expirationDate by remember(item.id) {
         mutableStateOf("")
     }
@@ -454,6 +482,9 @@ private fun AddShoppingItemToPantryDialog(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
+                OutlinedTextField(actualAmount, { actualAmount = it }, label = { Text("Alınan miktar") })
+                OutlinedTextField(actualUnit, { actualUnit = it }, label = { Text("Birim") })
+                OutlinedTextField(location, { location = it }, label = { Text("Saklama konumu") })
                 Text(
                     text = "Miktar: ${formatShoppingQuantity(item.quantity)} ${item.unit}",
                     color = Color.Gray
@@ -482,15 +513,12 @@ private fun AddShoppingItemToPantryDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (expirationDate.isBlank()) {
-                        Toast.makeText(
-                            context,
-                            "Lütfen son kullanma tarihi seç",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        onConfirm(expirationDate)
+                    val quantity = parsePositivePantryQuantity(actualAmount)
+                    if (!submitted && quantity != null && location.isNotBlank() && actualUnit.isNotBlank()) {
+                        submitted = true
+                        onConfirm(expirationDate, location, quantity, actualUnit)
                     }
+
                 }
             ) {
                 Text("Buzdolabına Ekle")
@@ -502,300 +530,6 @@ private fun AddShoppingItemToPantryDialog(
             }
         }
     )
-}
-
-private suspend fun addOrMergeShoppingItemIntoPantry(
-    ingredientDao: com.smartpantry.chef.data.IngredientDao,
-    item: ShoppingItem,
-    expirationDate: String
-): Boolean {
-
-    val matchingIngredients =
-        ingredientDao
-            .getAllIngredients()
-            .filter { existing ->
-                shoppingPantryNamesMatch(
-                    existing.name,
-                    item.name
-                ) &&
-                        shoppingPantryExpirationDatesMatch(
-                            existing.expirationDate,
-                            expirationDate
-                        ) &&
-                        shoppingPantryCanConvertUnits(
-                            fromUnit = item.unit,
-                            toUnit = existing.unit
-                        )
-            }
-
-    if (matchingIngredients.isEmpty()) {
-
-        ingredientDao.insertIngredient(
-            Ingredient(
-                name = item.name.trim(),
-                initialQuantity = item.quantity,
-                remainingQuantity = item.quantity,
-                unit = item.unit.trim(),
-                expirationDate = expirationDate.trim(),
-                imageUri = null
-            )
-        )
-
-        return false
-    }
-
-    val mainIngredient =
-        matchingIngredients.first()
-
-    var totalInitial =
-        mainIngredient.initialQuantity
-
-    var totalRemaining =
-        mainIngredient.remainingQuantity
-
-    var finalImageUri =
-        mainIngredient.imageUri
-
-    matchingIngredients
-        .drop(1)
-        .forEach { duplicate ->
-
-            shoppingPantryConvertQuantity(
-                duplicate.initialQuantity,
-                duplicate.unit,
-                mainIngredient.unit
-            )?.let {
-                totalInitial += it
-            }
-
-            shoppingPantryConvertQuantity(
-                duplicate.remainingQuantity,
-                duplicate.unit,
-                mainIngredient.unit
-            )?.let {
-                totalRemaining += it
-            }
-
-            if (
-                finalImageUri.isNullOrBlank() &&
-                !duplicate.imageUri.isNullOrBlank()
-            ) {
-                finalImageUri = duplicate.imageUri
-            }
-        }
-
-    val incomingConverted =
-        shoppingPantryConvertQuantity(
-            item.quantity,
-            item.unit,
-            mainIngredient.unit
-        ) ?: item.quantity
-
-    ingredientDao.updateIngredient(
-        mainIngredient.copy(
-            initialQuantity =
-                totalInitial + incomingConverted,
-            remainingQuantity =
-                totalRemaining + incomingConverted,
-            imageUri = finalImageUri
-        )
-    )
-
-    matchingIngredients
-        .drop(1)
-        .forEach { duplicate ->
-            ingredientDao.deleteIngredient(
-                duplicate
-            )
-        }
-
-    return true
-}
-
-private fun shoppingPantryNamesMatch(
-    firstName: String,
-    secondName: String
-): Boolean {
-
-    return normalizeShoppingPantryName(firstName) ==
-            normalizeShoppingPantryName(secondName)
-}
-
-private fun normalizeShoppingPantryName(
-    name: String
-): String {
-
-    val cleaned =
-        name
-            .trim()
-            .lowercase(Locale("tr", "TR"))
-            .replace("ı", "i")
-            .replace("ş", "s")
-            .replace("ğ", "g")
-            .replace("ü", "u")
-            .replace("ö", "o")
-            .replace("ç", "c")
-            .replace(Regex("[^a-z0-9\\s]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-
-    return when {
-        cleaned.length > 5 &&
-                cleaned.endsWith("lar") ->
-            cleaned.dropLast(3).trim()
-
-        cleaned.length > 5 &&
-                cleaned.endsWith("ler") ->
-            cleaned.dropLast(3).trim()
-
-        else ->
-            cleaned
-    }
-}
-
-private fun shoppingPantryExpirationDatesMatch(
-    firstDate: String,
-    secondDate: String
-): Boolean {
-
-    return firstDate.filter { it.isDigit() } ==
-            secondDate.filter { it.isDigit() }
-}
-
-private enum class ShoppingPantryUnitFamily {
-    COUNT,
-    MASS,
-    VOLUME,
-    UNKNOWN
-}
-
-private fun normalizeShoppingPantryUnit(
-    unit: String
-): String {
-
-    return unit
-        .trim()
-        .lowercase(Locale("tr", "TR"))
-        .replace("ı", "i")
-        .replace("ş", "s")
-        .replace("ğ", "g")
-        .replace("ü", "u")
-        .replace("ö", "o")
-        .replace("ç", "c")
-        .replace(Regex("[^a-z0-9]"), "")
-}
-
-private fun shoppingPantryUnitFamily(
-    unit: String
-): ShoppingPantryUnitFamily {
-
-    return when (normalizeShoppingPantryUnit(unit)) {
-
-        "adet",
-        "tane" ->
-            ShoppingPantryUnitFamily.COUNT
-
-        "g",
-        "gr",
-        "gram",
-        "kg",
-        "kilogram" ->
-            ShoppingPantryUnitFamily.MASS
-
-        "ml",
-        "mililitre",
-        "mililiter",
-        "millilitre",
-        "milliliter",
-        "l",
-        "lt",
-        "litre",
-        "liter" ->
-            ShoppingPantryUnitFamily.VOLUME
-
-        else ->
-            ShoppingPantryUnitFamily.UNKNOWN
-    }
-}
-
-private fun shoppingPantryCanConvertUnits(
-    fromUnit: String,
-    toUnit: String
-): Boolean {
-
-    val from =
-        shoppingPantryUnitFamily(fromUnit)
-
-    val to =
-        shoppingPantryUnitFamily(toUnit)
-
-    return if (
-        normalizeShoppingPantryUnit(fromUnit) ==
-        normalizeShoppingPantryUnit(toUnit)
-    ) {
-        true
-    } else {
-        from != ShoppingPantryUnitFamily.UNKNOWN &&
-                from == to
-    }
-}
-
-private fun shoppingPantryConvertQuantity(
-    quantity: Double,
-    fromUnit: String,
-    toUnit: String
-): Double? {
-
-    if (
-        normalizeShoppingPantryUnit(fromUnit) ==
-        normalizeShoppingPantryUnit(toUnit)
-    ) {
-        return quantity
-    }
-
-    val fromFamily =
-        shoppingPantryUnitFamily(fromUnit)
-
-    val toFamily =
-        shoppingPantryUnitFamily(toUnit)
-
-    if (
-        fromFamily == ShoppingPantryUnitFamily.UNKNOWN ||
-        fromFamily != toFamily
-    ) {
-        return null
-    }
-
-    val base =
-        when (normalizeShoppingPantryUnit(fromUnit)) {
-            "kg",
-            "kilogram" ->
-                quantity * 1000.0
-
-            "l",
-            "lt",
-            "litre",
-            "liter" ->
-                quantity * 1000.0
-
-            else ->
-                quantity
-        }
-
-    return when (normalizeShoppingPantryUnit(toUnit)) {
-        "kg",
-        "kilogram" ->
-            base / 1000.0
-
-        "l",
-        "lt",
-        "litre",
-        "liter" ->
-            base / 1000.0
-
-        else ->
-            base
-    }
 }
 
 private fun formatShoppingQuantity(

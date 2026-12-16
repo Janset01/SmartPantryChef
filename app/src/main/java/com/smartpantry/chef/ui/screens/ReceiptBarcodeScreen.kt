@@ -77,7 +77,7 @@ private suspend fun lookupProductByBarcode(code: String): BarcodeProduct? = with
 private data class ReceiptRow(
     val id: Int, val name: String, val amount: String = "1",
     val unit: String = "Adet", val date: String = "", val selected: Boolean = false,
-    val confirmedFood: Boolean = false
+    val confirmedFood: Boolean = false, val location: String = "Buzdolabı"
 )
 
 private fun validCalendarDate(date: String): Boolean = runCatching {
@@ -94,7 +94,13 @@ private fun receiptCandidates(raw: String): List<ReceiptRow> {
         .distinct().take(30).mapIndexed { i, line ->
             val name = line.replace(Regex("""\s+\d+[.,]\d{2}\s*(?:TL|₺)?\s*$"""), "")
                 .replace(Regex("""\s+"""), " ").trim()
-            ReceiptRow(i, name, selected = ScannedFoodValidator.classify(name) == ScannedFoodStatus.FOOD)
+            run {
+                val food = if (ScannedFoodValidator.classify(name) == ScannedFoodStatus.FOOD) com.smartpantry.chef.data.IngredientCategoryClassifier.knownFoodName(name) ?: name else name
+                val amount = com.smartpantry.chef.data.parseScannedAmount(line)
+                ReceiptRow(i, food, amount = amount?.quantity ?: "", unit = amount?.unit ?: "Adet",
+                    selected = ScannedFoodValidator.classify(name) == ScannedFoodStatus.FOOD,
+                    location = com.smartpantry.chef.data.suggestedStorage(food))
+            }
         }.filter { it.name.isNotEmpty() }.toList()
 }
 
@@ -106,6 +112,8 @@ fun ReceiptBarcodeScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var receiptOperation by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    var receiptPurchase by remember { mutableStateOf("") }
     val db = remember(context) { AppDatabase.getDatabase(context) }
     val textReader = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     val barcodeReader = remember { BarcodeScanning.getClient() }
@@ -161,6 +169,8 @@ fun ReceiptBarcodeScreen(
             } else {
                 textReader.process(image).addOnSuccessListener { result ->
                     scannedText = result.text
+                    receiptPurchase = com.smartpantry.chef.data.parseReceiptPurchaseDate(result.text) ?: ""
+                    receiptOperation = java.util.UUID.nameUUIDFromBytes(result.text.toByteArray()).toString()
                     val recognized = receiptCandidates(result.text)
                     rejectedNonFoodCount = recognized.count {
                         ScannedFoodValidator.classify(it.name) == ScannedFoodStatus.NOT_FOOD
@@ -276,7 +286,7 @@ fun ReceiptBarcodeScreen(
                     enabled = barcode.isNotEmpty() && productName.isNotBlank() &&
                         (barcodeFoodStatus == ScannedFoodStatus.FOOD ||
                             (barcodeFoodStatus == ScannedFoodStatus.REVIEW && barcodeFoodConfirmed)) &&
-                        (amount.replace(",", ".").toDoubleOrNull() ?: 0.0) > 0 && validCalendarDate(expiration),
+                        parsePositivePantryQuantity(amount) != null && (expiration.isBlank() || validCalendarDate(expiration)),
                     modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = scanOrange)) {
                     Text("Bilgileri stok formuna aktar")
                 }
@@ -346,6 +356,7 @@ fun ReceiptBarcodeScreen(
                                     }
                                 }
                             }
+                            OutlinedTextField(row.location, { value -> rows = rows.map { if (it.id == row.id) it.copy(location = value) else it } }, label = { Text("Saklama konumu") })
                             OutlinedTextField(row.date, onValueChange = { v ->
                                 rows = rows.map { if (it.id == row.id) it.copy(date = v) else it }
                             }, label = { Text("Ambalaj SKT'si • GG.AA.YYYY") },
@@ -355,20 +366,21 @@ fun ReceiptBarcodeScreen(
                 }
                 item {
                     if (rows.isNotEmpty()) {
-                        Text("Fiş son kullanma tarihlerini içermez. Tarihi doğrulamadığın ürünleri kaydetme.",
+                        Text("Fiş tarihi satın alma tarihidir. Ambalaj SKT’si bilinmiyorsa boş bırakabilirsin.",
                             fontSize = 12.sp, color = Color(0xFF916332))
                         if (success.isNotBlank()) Text(success, color = Color(0xFF32804A))
                     }
                 }
             }
+            OutlinedTextField(receiptPurchase, { receiptPurchase = it }, label = { Text("Fiş / satın alma tarihi (GG.AA.YYYY, isteğe bağlı)") }, modifier = Modifier.fillMaxWidth())
             val chosen = rows.filter { it.selected }
             val allValid = chosen.isNotEmpty() && chosen.all {
                 val decision = ScannedFoodValidator.classify(it.name)
                 val foodApproved = decision == ScannedFoodStatus.FOOD ||
                     (decision == ScannedFoodStatus.REVIEW && it.confirmedFood)
                 foodApproved && it.name.isNotBlank() &&
-                    (it.amount.replace(",", ".").toDoubleOrNull() ?: 0.0) > 0 &&
-                    validCalendarDate(it.date)
+                    parsePositivePantryQuantity(it.amount) != null &&
+                    (it.date.isBlank() || validCalendarDate(it.date)) && it.location.isNotBlank() && (receiptPurchase.isBlank() || validCalendarDate(receiptPurchase))
             }
             Button(onClick = {
                 saving = true
@@ -376,10 +388,11 @@ fun ReceiptBarcodeScreen(
                     try {
                         chosen.forEach { row ->
                             val amountValue = row.amount.replace(",", ".").toDouble()
-                            db.ingredientDao().insertIngredient(
+                            com.smartpantry.chef.data.PantryRepository(db).add(
                                 Ingredient(name = row.name.trim(), initialQuantity = amountValue,
                                     remainingQuantity = amountValue, unit = row.unit,
-                                    expirationDate = row.date)
+                                    expirationDate = row.date, storageLocation = row.location, purchaseDate = receiptPurchase),
+                                "receipt:$receiptOperation:${row.id}"
                             )
                         }
                         success = "${chosen.size} ürün kaydedildi. Buzdolabım'a dönerek kontrol edebilirsin."

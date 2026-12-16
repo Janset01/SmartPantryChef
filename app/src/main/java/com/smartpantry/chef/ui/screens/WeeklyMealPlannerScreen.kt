@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.rememberAsyncImagePainter
+import com.smartpantry.chef.data.isUsableForCooking
 import com.smartpantry.chef.data.AppDatabase
 import com.smartpantry.chef.data.Recipe
 import com.smartpantry.chef.data.RecipeIngredient
@@ -39,12 +40,12 @@ private val plannerInk = Color(0xFF38231B)
 private val mealNames = listOf("Kahvaltı", "Öğle", "Akşam")
 private val dayNames = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
 
-private data class PlannedMeal(
+internal data class PlannedMeal(
     val id: Long, val date: String, val slot: Int, val name: String,
-    val recipeId: Int? = null, val done: Boolean = false
+    val recipeId: Int? = null, val done: Boolean = false, val cooking: Boolean = false, val portions: Int = 1
 )
 
-private fun readPlan(context: Context): List<PlannedMeal> {
+internal fun readPlan(context: Context): List<PlannedMeal> {
     val raw = context.getSharedPreferences("weekly_meal_plans_v1", Context.MODE_PRIVATE)
         .getString("entries", "[]") ?: "[]"
     return runCatching {
@@ -53,7 +54,7 @@ private fun readPlan(context: Context): List<PlannedMeal> {
             val o = array.getJSONObject(index)
             PlannedMeal(o.getLong("id"), o.getString("date"), o.getInt("slot"),
                 o.getString("name"), if (o.isNull("recipeId")) null else o.getInt("recipeId"),
-                o.optBoolean("done"))
+                o.optBoolean("done"), o.optBoolean("cooking"), o.optInt("portions", 1))
         }
     }.getOrDefault(emptyList())
 }
@@ -63,7 +64,7 @@ private fun savePlan(context: Context, entries: List<PlannedMeal>) {
     entries.forEach { meal ->
         array.put(JSONObject().put("id", meal.id).put("date", meal.date)
             .put("slot", meal.slot).put("name", meal.name)
-            .put("recipeId", meal.recipeId ?: JSONObject.NULL).put("done", meal.done))
+            .put("recipeId", meal.recipeId ?: JSONObject.NULL).put("done", meal.done).put("cooking", meal.cooking).put("portions", meal.portions))
     }
     context.getSharedPreferences("weekly_meal_plans_v1", Context.MODE_PRIVATE)
         .edit().putString("entries", array.toString()).apply()
@@ -74,6 +75,7 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
     val context = LocalContext.current
     val database = remember(context) { AppDatabase.getDatabase(context) }
     val scope = rememberCoroutineScope()
+    val savedMenus = rememberSavedMenus(context)
     val today = remember { LocalDate.now() }
     var weekStart by remember { mutableStateOf(today.minusDays((today.dayOfWeek.value - 1).toLong())) }
     var selectedDate by remember { mutableStateOf(today) }
@@ -90,6 +92,8 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
     var showShopping by remember { mutableStateOf(false) }
     var shoppingScope by remember { mutableStateOf(0) }
     var shoppingSelection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var consuming by remember { mutableStateOf<PlannedMeal?>(null) }
+    var mealPortions by remember { mutableStateOf("1") }
     var feedback by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -106,12 +110,15 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
         else if (shoppingScope == 1) setOf(dateString)
         else (0..6).map { weekStart.plusDays(it.toLong()).toString() }.toSet()
     val required = entries.filter { it.date in scopeDates && !it.done && it.recipeId != null }
-        .flatMap { meal -> recipeIngredients.filter { it.recipeId == meal.recipeId } }
+        .flatMap { meal -> recipeIngredients.filter { it.recipeId == meal.recipeId }.map { it.copy(quantity = it.quantity * meal.portions / (recipes.firstOrNull { r -> r.id == meal.recipeId }?.servings?.let { text -> Regex("[0-9]+").find(text)?.value?.toDoubleOrNull() } ?: 1.0).coerceAtLeast(1.0)) } }
+        .map { row ->
+            val baseUnit = when (normalizePantryUnit(row.unit)) { "kg", "kilogram", "g", "gr", "gram" -> "Gram"; "l", "lt", "litre", "ml", "mililitre" -> "Mililitre"; else -> row.unit }
+            row.copy(quantity = pantryConvertQuantity(row.quantity, row.unit, baseUnit) ?: row.quantity, unit = baseUnit)
+        }
         .groupBy { it.name.trim().lowercase(Locale("tr", "TR")) to it.unit.trim().lowercase(Locale("tr", "TR")) }
         .mapNotNull { (key, values) ->
             val total = values.sumOf { it.quantity }
-            val available = pantry.filter { it.name.trim().lowercase(Locale("tr", "TR")) == key.first &&
-                it.unit.trim().lowercase(Locale("tr", "TR")) == key.second }.sumOf { it.remainingQuantity }
+            val available = pantry.filter { it.isUsableForCooking() && pantryIngredientNamesMatch(it.name, values.first().name) }.sumOf { pantryConvertQuantity(it.remainingQuantity, it.unit, values.first().unit) ?: 0.0 }
             val missing = max(0.0, total - available)
             if (missing > 0.0001) Triple(values.first().name, missing, values.first().unit) else null
         }
@@ -149,12 +156,12 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
             TextButton(onClick = {
                 val next = selectedDate.plusDays(1).toString()
                 val source = entries.filter { it.date == dateString }
-                persist(entries + source.mapIndexed { i, m -> m.copy(id = System.currentTimeMillis() + i, date = next, done = false) })
+                persist(entries + source.mapIndexed { i, m -> m.copy(id = java.util.UUID.randomUUID().leastSignificantBits, date = next, done = false, cooking = false) })
                 feedback = "Günün yemekleri ertesi güne kopyalandı."
             }) { Text("Günü kopyala", color = plannerOrange) }
             TextButton(onClick = {
                 val source = entries.filter { LocalDate.parse(it.date) in weekStart..weekEnd }
-                persist(entries + source.mapIndexed { i, m -> m.copy(id = System.currentTimeMillis() + i, date = LocalDate.parse(m.date).plusWeeks(1).toString(), done = false) })
+                persist(entries + source.mapIndexed { i, m -> m.copy(id = System.currentTimeMillis() + i, date = LocalDate.parse(m.date).plusWeeks(1).toString(), done = false, cooking = false) })
                 feedback = "Haftalık plan sonraki haftaya kopyalandı."
             }) { Text("Haftayı kopyala", color = plannerOrange) }
         }
@@ -166,7 +173,7 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
                         Column(Modifier.padding(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(slotName, fontWeight = FontWeight.Bold, color = plannerInk)
-                                TextButton(onClick = { addSlot = slot; editing = null; manualName = ""; selectedRecipe = null }) {
+                                TextButton(onClick = { addSlot = slot; editing = null; manualName = ""; selectedRecipe = null; mealPortions = "1" }) {
                                     Text("+ Yemek ekle", color = plannerOrange)
                                 }
                             }
@@ -181,10 +188,14 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
                                     } else Text("🍽️", fontSize = 26.sp)
                                     Spacer(Modifier.width(8.dp))
                                     Text(meal.name, Modifier.weight(1f), color = plannerInk)
-                                    Checkbox(checked = meal.done, onCheckedChange = { checked ->
-                                        persist(entries.map { if (it.id == meal.id) it.copy(done = checked) else it })
-                                    })
-                                    TextButton(onClick = { editing = meal; addSlot = meal.slot; manualName = meal.name; selectedRecipe = recipes.firstOrNull { it.id == meal.recipeId } }) { Text("Düzenle", fontSize = 11.sp) }
+                                    Column {
+                                        Text(if (meal.done) "Yaptım" else if (meal.cooking) "Yapıyorum" else "Planlandı", fontSize = 11.sp)
+                                        if (!meal.done) {
+                                            TextButton(onClick = { persist(entries.map { if (it.id == meal.id) it.copy(cooking = !it.cooking) else it }) }) { Text(if (meal.cooking) "Planlandı" else "Yapıyorum", fontSize = 10.sp) }
+                                            TextButton(onClick = { consuming = meal }) { Text("Yaptım", fontSize = 11.sp) }
+                                        }
+                                    }
+                                    TextButton(enabled = !meal.done, onClick = { editing = meal; mealPortions = meal.portions.toString(); addSlot = meal.slot; manualName = meal.name; selectedRecipe = recipes.firstOrNull { it.id == meal.recipeId } }) { Text("Düzenle", fontSize = 11.sp) }
                                     TextButton(onClick = { persist(entries.filterNot { it.id == meal.id }) }) { Text("Sil", fontSize = 11.sp) }
                                 }
                             }
@@ -212,12 +223,49 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
             }
         }
     }
+    consuming?.let { meal ->
+        val base = recipes.firstOrNull { it.id == meal.recipeId }?.servings?.let { Regex("[0-9]+").find(it)?.value?.toDoubleOrNull() } ?: 1.0
+        ConfirmConsumptionDialog(database, meal.name,
+            recipeIngredients.filter { it.recipeId == meal.recipeId }.map { it.copy(quantity = it.quantity * meal.portions / base.coerceAtLeast(1.0)) },
+            "meal:" + meal.id, { consuming = null }, {
+                persist(entries.map { if (it.id == meal.id) it.copy(done = true, cooking = false) else it })
+                consuming = null
+                scope.launch { pantry = database.ingredientDao().getAllIngredients() }
+            })
+    }
     if (addSlot != null) {
         AlertDialog(onDismissRequest = { addSlot = null }, title = { Text(if (editing == null) "Yemek ekle" else "Yemeği düzenle") },
             text = {
                 Column {
                     OutlinedTextField(value = manualName, onValueChange = { manualName = it; selectedRecipe = null },
                         label = { Text("Yemek adı veya tarif ara") })
+                    if (editing != null) TextButton(onClick = {
+                        persist(entries.map { if (it.id == editing!!.id) it.copy(date = selectedDate.plusDays(1).toString()) else it })
+                        addSlot = null; editing = null
+                    }) { Text("Ertesi güne taşı") }
+                    Row {
+                        mealNames.forEachIndexed { index, name -> TextButton(onClick = { addSlot = index }) { Text(name) } }
+                    }
+                    OutlinedTextField(mealPortions, { mealPortions = it.filter(Char::isDigit).take(3) }, label = { Text("Porsiyon") })
+                    if (editing == null && savedMenus.isNotEmpty()) {
+                        Text("Menülerimden ekle", fontWeight = FontWeight.Bold)
+                        Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
+                            savedMenus.forEach { saved ->
+                                TextButton(onClick = {
+                                    val portions = mealPortions.toIntOrNull()?.takeIf { it > 0 } ?: 1
+                                    val meals = saved.menu.dishes.map { dish ->
+                                        val recipe = recipes.firstOrNull { it.id == dish.recipeId }
+                                            ?: recipes.firstOrNull { it.name.equals(dish.recipeName, true) }
+                                        PlannedMeal(java.util.UUID.randomUUID().leastSignificantBits, dateString, addSlot!!,
+                                            dish.recipeName, recipe?.id, portions = portions)
+                                    }
+                                    persist(entries + meals)
+                                    feedback = "Menüdeki "+ meals.size + " yemek plana eklendi. Tarif bağlantısı olmayan yemeklerin malzemeleri hesaplanmaz."
+                                    addSlot = null
+                                }) { Text(saved.menu.title) }
+                            }
+                        }
+                    }
                     Text("Tarif defterimden seç:", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
                     Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
                         recipes.filter { it.name.contains(manualName, ignoreCase = true) || manualName.isBlank() }.take(20).forEach { recipe ->
@@ -228,9 +276,9 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
             },
             confirmButton = { TextButton(onClick = {
                 val name = manualName.trim()
-                if (name.isNotBlank()) {
-                    val item = PlannedMeal(editing?.id ?: System.currentTimeMillis(), dateString,
-                        addSlot!!, name, selectedRecipe?.id, editing?.done ?: false)
+                if (name.isNotBlank() && (mealPortions.toIntOrNull() ?: 0) > 0 && editing?.done != true) {
+                    val item = PlannedMeal(editing?.id ?: java.util.UUID.randomUUID().leastSignificantBits, dateString,
+                        addSlot!!, name, selectedRecipe?.id, editing?.done ?: false, editing?.cooking ?: false, mealPortions.toInt())
                     persist(entries.filterNot { it.id == editing?.id } + item)
                     addSlot = null; editing = null
                 }
@@ -249,7 +297,7 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
                             Spacer(Modifier.width(6.dp))
                         }
                     }
-                    Text("Yalnızca kayıtlı tarif malzemeleri ve aynı birimdeki kiler miktarları karşılaştırılır. Elle yazılan yemekler dahil değildir.",
+                    Text("Porsiyonlara göre hesaplanan tarif malzemeleri kullanılabilir stoklarla karşılaştırılır. Elle yazılan yemekler dahil değildir.",
                         fontSize = 12.sp)
                     Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
                         if (required.isEmpty()) Text("Hesaplanabilen eksik malzeme yok.")
@@ -268,11 +316,8 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
             confirmButton = { TextButton(onClick = {
                 val chosen = required.filter { "${it.first}|${it.third}" in shoppingSelection }
                 scope.launch {
-                    val existing = database.shoppingItemDao().getAllShoppingItems()
                     chosen.forEach { (name, qty, unit) ->
-                        val old = existing.firstOrNull { it.name.equals(name, true) && it.unit.equals(unit, true) && !it.isPurchased }
-                        if (old != null) database.shoppingItemDao().updateShoppingItem(old.copy(quantity = old.quantity + qty))
-                        else database.shoppingItemDao().insertShoppingItem(ShoppingItem(name = name, quantity = qty, unit = unit))
+                        com.smartpantry.chef.data.PantryRepository(database).addShopping(name, qty, unit, minimum = true)
                     }
                     feedback = "${chosen.size} malzeme mevcut alışveriş listesine eklendi (${if (shoppingScope == 2) "haftalık" else "günlük"} plan)."
                     showShopping = false

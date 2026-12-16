@@ -20,5 +20,8 @@ interface IngredientDao {
     suspend fun deleteIngredient(ingredient: Ingredient)
 
     @Query("SELECT * FROM ingredients ORDER BY id DESC")
+    fun observeIngredients(): kotlinx.coroutines.flow.Flow<List<Ingredient>>
+
+    @Query("SELECT * FROM ingredients ORDER BY id DESC")
     suspend fun getAllIngredients(): List<Ingredient>
 }

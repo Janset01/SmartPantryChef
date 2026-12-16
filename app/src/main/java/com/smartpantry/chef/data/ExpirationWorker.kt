@@ -99,6 +99,7 @@ suspend fun processIngredientExpirations(
         }
 
     ingredients.forEach { ingredient ->
+        if (ingredient.remainingQuantity <= 0) return@forEach
 
         val expiration =
             try {
@@ -124,9 +125,7 @@ suspend fun processIngredientExpirations(
 
         when {
             daysLeft < 0 -> {
-                ingredientDao.deleteIngredient(ingredient)
-
-                removedNames.add(ingredient.name)
+                // Keep expired batches until the user explicitly removes them.
 
                 showExpirationNotificationOnce(
                     context = context,
@@ -134,7 +133,7 @@ suspend fun processIngredientExpirations(
                     eventKey = "expired",
                     title = "🗑️ Süresi doldu",
                     message =
-                        "${ingredient.name} süresi dolmuştur ve buzdolabından çıkarılmıştır."
+                        "${ingredient.name} tarihi geçti. Ürünü kontrol et; stok kaydı korunuyor."
                 )
             }
 
@@ -143,9 +142,9 @@ suspend fun processIngredientExpirations(
                     context = context,
                     ingredient = ingredient,
                     eventKey = "5days",
-                    title = "⚠️ Son kullanma tarihi yaklaşıyor",
+                    title = "⚠️ ${ingredient.dateType} yaklaşıyor",
                     message =
-                        "${ingredient.name} son kullanma tarihine 5 gün kaldı."
+                        "${ingredient.name} ${ingredient.dateType} tarihine 5 gün kaldı."
                 )
             }
 
@@ -156,7 +155,7 @@ suspend fun processIngredientExpirations(
                     eventKey = "2days",
                     title = "🟠 Yakında tüket",
                     message =
-                        "${ingredient.name} son kullanma tarihine 2 gün kaldı."
+                        "${ingredient.name} ${ingredient.dateType} tarihine 2 gün kaldı."
                 )
             }
 

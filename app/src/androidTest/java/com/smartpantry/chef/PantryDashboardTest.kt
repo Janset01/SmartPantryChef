@@ -1,0 +1,65 @@
+package com.smartpantry.chef
+
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.smartpantry.chef.ui.screens.PantryScreen
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class PantryDashboardTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @org.junit.Before fun allowNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+                .executeShellCommand("pm grant com.smartpantry.chef android.permission.POST_NOTIFICATIONS").close()
+        }
+    }
+
+    @Test fun cookingConfirmationUsesUserEditedAmount() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.smartpantry.chef.data.AppDatabase::class.java).build()
+        var completed = false
+        try {
+            kotlinx.coroutines.runBlocking {
+                com.smartpantry.chef.data.PantryRepository(db).add(com.smartpantry.chef.data.Ingredient(
+                    name = "Süt", initialQuantity = 1.0, remainingQuantity = 1.0, unit = "Litre", expirationDate = ""), "test-add")
+            }
+            compose.setContent { MaterialTheme {
+                com.smartpantry.chef.ui.screens.ConfirmConsumptionDialog(db, "Muhallebi",
+                    listOf(com.smartpantry.chef.data.RecipeIngredient(recipeId = 1, name = "Süt", quantity = 0.5, unit = "Litre")),
+                    "test-cook", {}, { completed = true })
+            } }
+            compose.onNodeWithText("Süt (Litre)").performTextReplacement("0.25")
+            compose.onNodeWithText("Onayla ve stoktan düş").performClick()
+            compose.waitUntil(5000) { completed }
+            kotlinx.coroutines.runBlocking {
+                assertEquals(0.75, db.ingredientDao().getAllIngredients().single().remainingQuantity, 0.0001)
+            }
+        } finally { db.close() }
+    }
+
+    @Test fun overviewRoutesAllFourEntryMethodsAndTabs() {
+        var receipt = 0; var barcode = 0; var packaging = 0
+        compose.setContent { MaterialTheme {
+            PantryScreen({}, {}, { packaging++ }, { receipt++ }, { barcode++ })
+        } }
+        compose.onNodeWithText("Fiş tara").performScrollTo().performClick()
+        compose.onNodeWithText("Barkod okut").performClick()
+        compose.onNodeWithText("Ambalaj tara").performClick()
+        compose.runOnIdle { assertEquals(1, receipt); assertEquals(1, barcode); assertEquals(1, packaging) }
+        compose.onNodeWithText("Elle ekle").performClick()
+        compose.onNodeWithText("Saklama konumu").performScrollTo().assertExists()
+        compose.onNodeWithText("Haftalık Plan", substring = false).performClick()
+        compose.onNodeWithText("Haftalık Yemek Planım").assertExists()
+        compose.onNodeWithText("Alışveriş", substring = false).performClick()
+        compose.onNodeWithText("+ Ürün ekle").performClick()
+        compose.onNodeWithText("Alışverişe ürün ekle").assertExists()
+        compose.onNodeWithText("Vazgeç").performClick()
+        compose.onNodeWithText("Özet", substring = false).performClick()
+        compose.onNodeWithText("Elimdekilerle ne yapabilirim?").assertExists()
+    }
+}

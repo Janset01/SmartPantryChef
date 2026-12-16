@@ -821,58 +821,13 @@ fun RecipeDetailScreen(
     }
 
     if (showCookDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        val operationId = remember { java.util.UUID.randomUUID().toString() }
+        ConfirmConsumptionDialog(database, recipe.name, structuredIngredients, operationId,
+            { showCookDialog = false }, {
                 showCookDialog = false
-            },
-            title = {
-                Text("🍽️ Yemeği Yaptım")
-            },
-            text = {
-                Text(
-                    "Bu tarifi yaptığını onaylarsan kullanılan malzemeler " +
-                            "buzdolabı stoklarından otomatik düşülecek."
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            val success = deductRecipeFromPantry(
-                                recipeIngredients = structuredIngredients,
-                                pantryIngredients = pantryIngredients,
-                                updateIngredient = { ingredient ->
-                                    ingredientDao.updateIngredient(ingredient)
-                                }
-                            )
-
-                            showCookDialog = false
-
-                            if (success) {
-                                stockMessage =
-                                    "✅ Tarif tamamlandı. Buzdolabı stokların güncellendi."
-                                refreshPantry++
-                            } else {
-                                stockMessage =
-                                    "⚠️ Stoklar değişti veya yeterli değil. Buzdolabını kontrol et."
-                                refreshPantry++
-                            }
-                        }
-                    }
-                ) {
-                    Text("Evet, Stoktan Düş")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showCookDialog = false
-                    }
-                ) {
-                    Text("Vazgeç")
-                }
-            }
-        )
+                stockMessage = "Tarif tamamlandı. Stokların güncellendi."
+                refreshPantry++
+            })
     }
 
     if (showDeleteDialog) {

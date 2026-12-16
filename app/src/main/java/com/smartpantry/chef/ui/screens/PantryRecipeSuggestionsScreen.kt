@@ -92,7 +92,7 @@ private fun availableMealCategories(matches: List<RecipeMatch>): List<MealCatego
 }
 
 private fun categoryMatchesRecipe(recipe: Recipe, category: MealCategory): Boolean =
-    recipe.category.trim().equals(category.databaseValue.trim(), ignoreCase = true)
+    category.databaseValue == "*" || recipe.category.trim().equals(category.databaseValue.trim(), ignoreCase = true)
 
 @Composable
 private fun suggestionPressScale(source: MutableInteractionSource): Float {
@@ -104,7 +104,8 @@ private fun suggestionPressScale(source: MutableInteractionSource): Float {
 @Composable
 fun PantryRecipeSuggestionsScreen(
     onBack: () -> Unit,
-    onRecipeClick: (Recipe) -> Unit
+    onRecipeClick: (Recipe) -> Unit,
+    initialFilter: String = "BEST"
 ) {
     val backPress = remember { MutableInteractionSource() }
     val backScale = suggestionPressScale(backPress)
@@ -124,18 +125,24 @@ fun PantryRecipeSuggestionsScreen(
     }
 
     var selectedCategory by remember {
-        mutableStateOf<MealCategory?>(null)
+        mutableStateOf<MealCategory?>(if (initialFilter != "BEST") MealCategory("*", "Tüm tarifler", "🍽️") else null)
     }
 
     var selectedFilter by remember {
-        mutableStateOf(SuggestionFilter.BEST)
+        mutableStateOf(runCatching { SuggestionFilter.valueOf(initialFilter) }.getOrDefault(SuggestionFilter.BEST))
     }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableStateOf(0) }
+    var targetPortions by remember { mutableStateOf("") }
     var categorySearch by remember { mutableStateOf("") }
     var expiringRecommendations by remember {
         mutableStateOf<List<ExpiringRecipeRecommendation>>(emptyList())
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(targetPortions, retry) {
+        isLoading = true
+        loadError = null
+        try {
         val recipes = recipeDao.getAllRecipes()
         val pantryIngredients = ingredientDao.getAllIngredients()
         val allRecipeIngredients =
@@ -150,7 +157,11 @@ fun PantryRecipeSuggestionsScreen(
 
                 RecipeMatcher.matchRecipe(
                     recipe = recipe,
-                    recipeIngredients = ingredientsForRecipe,
+                    recipeIngredients = ingredientsForRecipe.map { row ->
+                        val original = Regex("[0-9]+").find(recipe.servings)?.value?.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0
+                        val portions = targetPortions.toDoubleOrNull()?.takeIf { it > 0 } ?: original
+                        row.copy(quantity = row.quantity * portions / original)
+                    },
                     pantryIngredients = pantryIngredients
                 )
             }
@@ -178,7 +189,9 @@ fun PantryRecipeSuggestionsScreen(
                 }
             )
 
-        isLoading = false
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { loadError = "Tarifler yüklenemedi. Yeniden deneyebilirsin." }
+        finally { isLoading = false }
     }
 
     Column(
@@ -215,7 +228,12 @@ fun PantryRecipeSuggestionsScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        OutlinedTextField(targetPortions, { targetPortions = it.filter(Char::isDigit).take(3) },
+            label = { Text("Kaç porsiyon? (boşsa tarifteki miktar)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Text("Tarif detayındaki kullanım miktarlarını yemeği yaptığında ayrıca onaylayabilirsin.", fontSize = 12.sp, color = Color.Gray)
+        Spacer(Modifier.height(12.dp))
         when {
+            loadError != null -> { Text(loadError!!); Button(onClick = { retry++ }) { Text("Tekrar dene") } }
             isLoading -> {
                 Text(
                     text = "🍳 Tarifler kontrol ediliyor...",

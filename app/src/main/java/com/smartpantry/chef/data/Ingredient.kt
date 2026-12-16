@@ -32,5 +32,11 @@ data class Ingredient(
 
     // Manuel seçimin alt kategorisi.
     // null ise otomatik alt kategori kullanılmaya devam eder.
-    val manualSubCategory: String? = null
+    val manualSubCategory: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'Buzdolabı'")
+    val storageLocation: String = "Buzdolabı",
+    @androidx.room.ColumnInfo(defaultValue = "''")
+    val purchaseDate: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "'SKT'")
+    val dateType: String = "SKT"
 )

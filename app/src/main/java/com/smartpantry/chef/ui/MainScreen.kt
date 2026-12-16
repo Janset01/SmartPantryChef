@@ -67,6 +67,7 @@ fun MainScreen() {
         mutableStateOf(false)
     }
 
+    var pantrySuggestionFilter by remember { mutableStateOf("BEST") }
     var showPantrySuggestions by remember {
         mutableStateOf(false)
     }
@@ -328,6 +329,7 @@ fun MainScreen() {
                 showPantrySuggestions -> {
 
                     PantryRecipeSuggestionsScreen(
+                        initialFilter = pantrySuggestionFilter,
                         onBack = {
                             showPantrySuggestions = false
                         },
@@ -369,6 +371,7 @@ fun MainScreen() {
                                 selectedRecipe = recipe
                             },
                             onExplorePantry = {
+                                pantrySuggestionFilter = "BEST"
                                 showPantrySuggestions = true
                             },
                             onSeeAll = { mode -> exploreAllMode = mode },
@@ -382,6 +385,7 @@ fun MainScreen() {
 
                         3 -> PantryScreen(
                             onShowRecipeSuggestions = {
+                                pantrySuggestionFilter = "BEST"
                                 showPantrySuggestions = true
                             },
                             onShowShoppingList = {
@@ -391,7 +395,8 @@ fun MainScreen() {
                             onOpenReceiptScanner = { showReceiptScanner = true },
                             onOpenBarcodeScanner = { showBarcodeScanner = true },
                             importedProduct = scannedPantryProduct,
-                            onImportedProductConsumed = { scannedPantryProduct = null }
+                            onImportedProductConsumed = { scannedPantryProduct = null },
+                            onFilteredSuggestions = { pantrySuggestionFilter = it; showPantrySuggestions = true }
                         )
 
                         4 -> ProfileScreen(
