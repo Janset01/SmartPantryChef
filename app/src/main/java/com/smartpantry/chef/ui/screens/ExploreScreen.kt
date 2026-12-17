@@ -102,6 +102,8 @@ fun ExploreScreen(
     onSeeAll: (Int) -> Unit,
     onOpenReadyMenus: (String) -> Unit
 ) {
+    var cloud by remember { mutableStateOf(false) }
+    if (cloud) { CloudHubScreen(initialTab = 2, onBack = { cloud = false }, onRecipeClick = onRecipeClick); return }
     val context = LocalContext.current
     val database = remember(context) { AppDatabase.getDatabase(context) }
     val scope = rememberCoroutineScope()
@@ -175,6 +177,7 @@ fun ExploreScreen(
         Modifier.fillMaxSize().background(exploreCream)
             .verticalScroll(exploreScroll).padding(horizontal = 15.dp)
     ) {
+        androidx.compose.material3.TextButton(onClick = { cloud = true }) { Text("Topluluğun tarifleri →") }
         if (hasDemo) {
             Text("DEMO İÇERİK • Örnek puanlar ve yorumlar test amaçlıdır.",
                 fontSize = 10.sp, color = exploreGreen, modifier = Modifier.padding(top = 5.dp))

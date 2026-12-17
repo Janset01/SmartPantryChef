@@ -23,5 +23,7 @@ data class Recipe(
     @androidx.room.ColumnInfo(defaultValue = "''")
     val tips: String = "",
     @androidx.room.ColumnInfo(defaultValue = "''")
-    val difficulty: String = ""
+    val difficulty: String = "",
+    val communitySourceId: String? = null,
+    val communityAuthor: String? = null
 )

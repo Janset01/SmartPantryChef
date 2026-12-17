@@ -18,6 +18,29 @@ import org.junit.runner.RunWith
 class RecipeStorageTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
+    @Test fun migration17To18PreservesPersonalRecipesAndAddsNullableAttribution() {
+        val name = "community-migration-test.db"
+        context.deleteDatabase(name)
+        fun helper(version: Int) = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context).name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(version) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE recipes (id INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL)")
+                        db.execSQL("INSERT INTO recipes VALUES (7, 'Kişisel tarif')")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) { AppDatabase.MIGRATION_17_18.migrate(db) }
+                }).build())
+        try {
+            helper(17).use { it.writableDatabase }
+            helper(18).use { upgraded ->
+                upgraded.writableDatabase.query("SELECT id,name,communitySourceId,communityAuthor FROM recipes").use { row ->
+                    assertTrue(row.moveToFirst()); assertEquals(7,row.getInt(0)); assertEquals("Kişisel tarif",row.getString(1))
+                    assertTrue(row.isNull(2)); assertTrue(row.isNull(3)); assertFalse(row.moveToNext())
+                }
+            }
+        } finally { context.deleteDatabase(name) }
+    }
+
     private inline fun <T> AppDatabase.withDatabase(block: (AppDatabase) -> T): T =
         try { block(this) } finally { close() }
 

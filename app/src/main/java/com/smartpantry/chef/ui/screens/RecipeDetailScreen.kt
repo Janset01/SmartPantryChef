@@ -247,6 +247,7 @@ fun RecipeDetailScreen(
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp)) {
+            recipe.communityAuthor?.let { Text("Topluluk tarifi · Yazar: $it", fontWeight = FontWeight.Medium) }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (listOf("◷ " + recipe.preparationTime, "♟ " + recipe.servings + " kişilik",

@@ -46,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,6 +97,9 @@ fun ProfileScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val account by com.smartpantry.chef.data.remote.SupabaseProvider.get(context).user.collectAsState()
+    var cloud by remember { mutableStateOf(false) }
+    if (cloud) { CloudHubScreen(onBack = { cloud = false }, onRecipeClick = onRecipeClick); return }
     var showMenus by rememberSaveable { mutableStateOf(false) }
     if (showMenus) {
         PersonalMenusScreen(onBack = { showMenus = false }, onRecipeClick = onRecipeClick)
@@ -294,6 +298,7 @@ fun ProfileScreen(
             )
     ) {
 
+        androidx.compose.material3.TextButton(onClick = { cloud = true }) { Text(if (account == null) "Giriş yap / Üye ol" else "Hesabım · Ortak mutfak · Tarif paylaş") }
         Spacer(
             modifier =
                 Modifier.height(22.dp)
@@ -332,7 +337,7 @@ fun ProfileScreen(
             ) {
 
                 Text(
-                    text = "@nickname",
+                    text = account?.displayName ?: "Kişisel hesabım",
                     fontSize = 23.sp,
                     fontWeight =
                         FontWeight.ExtraBold,

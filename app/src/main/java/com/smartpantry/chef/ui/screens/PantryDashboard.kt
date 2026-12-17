@@ -36,6 +36,10 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
     var location by rememberSaveable { mutableStateOf("Tümü") }
     var manual by rememberSaveable { mutableStateOf(false) }
     var kitchen by remember { mutableStateOf(false) }
+    if (kitchen) {
+        CloudHubScreen(initialTab = 1, onBack = { kitchen = false })
+        return
+    }
     var urgent by remember { mutableStateOf(false) }
     var ready by remember { mutableIntStateOf(0) }
     var almost by remember { mutableIntStateOf(0) }
@@ -123,7 +127,6 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
             }
         }
     }
-    if (kitchen) AlertDialog(onDismissRequest = { kitchen = false }, title = { Text("Kişisel mutfağın") }, text = { Text("Stokların bu cihazda saklanıyor. Ortak mutfak davetleri ve cihazlar arası paylaşım henüz kullanıma açık değil.") }, confirmButton = { TextButton(onClick = { kitchen = false }) { Text("Tamam") } })
     if (urgent) AlertDialog(onDismissRequest = { urgent = false }, title = { Text("Önce tüket") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (warnings.isEmpty()) Text("Yaklaşan tarihli ürün yok.")
