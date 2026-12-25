@@ -384,6 +384,7 @@ fun MainScreen() {
                         2 -> AddRecipeScreen()
 
                         3 -> PantryScreen(
+                            onProfile = { selectRoot(4) },
                             onShowRecipeSuggestions = {
                                 pantrySuggestionFilter = "BEST"
                                 showPantrySuggestions = true

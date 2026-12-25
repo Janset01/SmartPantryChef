@@ -1,5 +1,13 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import com.smartpantry.chef.R
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,7 +28,8 @@ import com.smartpantry.chef.data.*
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private val accent = Color(0xFFEF681F)
+private val accent = Color(0xFFD94C08)
+private val orange = Color(0xFFFF720F)
 private val ink = Color(0xFF38231B)
 private val cream = Color(0xFFFFF8F2)
 
@@ -28,6 +37,7 @@ private val cream = Color(0xFFFFF8F2)
 fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> Unit,
     onOpenPackageScanner: () -> Unit, onOpenReceiptScanner: () -> Unit, onOpenBarcodeScanner: () -> Unit,
     importedProduct: ScannedPantryProduct? = null, onImportedProductConsumed: () -> Unit = {},
+    onProfile: (() -> Unit)? = null,
     onFilteredSuggestions: (String) -> Unit = { onShowRecipeSuggestions() }) {
     val context = LocalContext.current
     val db = remember { AppDatabase.getDatabase(context) }
@@ -58,16 +68,49 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
     }
     val warnings = pantry.filter { it.remainingQuantity > 0 && pantryDate(it.expirationDate)?.let { d -> ChronoUnit.DAYS.between(LocalDate.now(), d) <= 5 } == true }
     Column(Modifier.fillMaxSize().background(cream)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Kitchen, null, tint = ink)
-            Text("Buzdolabım", Modifier.weight(1f).padding(start = 8.dp), fontSize = 23.sp, fontWeight = FontWeight.Bold, color = ink)
-            TextButton(onClick = { kitchen = true }) { Text("Kişisel mutfak ⌄", color = ink, fontSize = 12.sp) }
+        if (tab == 0) {
+            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.SoupKitchen, null, tint = orange, modifier = Modifier.size(28.dp))
+                Text("SmartPantry", Modifier.padding(start = 5.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink)
+                Text("Chef", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = accent)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { urgent = true }) {
+                    BadgedBox(badge = { if (warnings.isNotEmpty()) Badge(containerColor = orange) }) {
+                        Icon(Icons.Outlined.Notifications, "Tarih uyarıları", tint = ink)
+                    }
+                }
+                if (onProfile != null) IconButton(onClick = onProfile) {
+                    Icon(Icons.Outlined.AccountCircle, "Profil", tint = accent, modifier = Modifier.size(32.dp))
+                }
+            }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("Özet", "Stoklar", "Haftalık Plan", "Alışveriş").forEachIndexed { index, label ->
-                Column(Modifier.weight(1f).clickable { tab = index; manual = false; location = "Tümü" }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(label, Modifier.padding(vertical = 12.dp), color = if (tab == index) accent else ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    HorizontalDivider(thickness = if (tab == index) 3.dp else 1.dp, color = if (tab == index) accent else Color(0xFFEADACD))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Kitchen, null, tint = ink, modifier = Modifier.size(28.dp))
+            Text("Buzdolabım", Modifier.weight(1f).padding(start = 6.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = ink)
+            TextButton(onClick = { kitchen = true }, colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFFFE6C9))) {
+                Icon(Icons.Outlined.Group, null, tint = accent, modifier = Modifier.size(19.dp))
+                Text(" Ortak Mutfak ›", color = ink, fontSize = 13.sp)
+            }
+        }
+        val labels = listOf("Özet", "Stoklar", "Haftalık Plan", "Alışveriş")
+        val tabs = listOf(Icons.Outlined.GridView, Icons.Outlined.Inventory2, Icons.Outlined.DateRange, Icons.Outlined.ShoppingCart)
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            labels.forEachIndexed { index, label ->
+                val selected = tab == index
+                val color = if (selected) accent else ink
+                Column(
+                    Modifier.weight(if (index == 2) 1.35f else 1f).selectable(selected, role = Role.Tab) {
+                        tab = index
+                        manual = false
+                        location = "Tümü"
+                    }.padding(top = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(tabs[index], null, tint = color, modifier = Modifier.size(20.dp))
+                    Text(label, Modifier.padding(vertical = 4.dp), color = color, fontSize = 12.sp,
+                        lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    HorizontalDivider(thickness = if (selected) 3.dp else 1.dp,
+                        color = if (selected) orange else Color(0xFFEADACD))
                 }
             }
         }
@@ -76,51 +119,77 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
                 1 -> key(location, manual) { PantryStockScreen(onShowRecipeSuggestions, { tab = 3 }, onOpenPackageScanner, onOpenReceiptScanner, onOpenBarcodeScanner, importedProduct, onImportedProductConsumed, location, manual) }
                 2 -> WeeklyMealPlannerScreen({ tab = 0 }, { tab = 3 })
                 3 -> ShoppingListScreen { tab = 0 }
-                else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFFFFFDF9), border = BorderStroke(1.dp, Color(0xFFEEDACB))) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Sync, null, tint = accent)
                             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                                 Text("Son güncelleme", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 Text(latest, fontSize = 11.sp, lineHeight = 14.sp, color = ink)
                             }
-                            TextButton(onClick = { urgent = true }) { Text("Önce tüket: ${warnings.size}", fontSize = 11.sp, color = accent) }
+                            TextButton(onClick = { urgent = true },
+                                colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFFFEAD6))) {
+                                Text("Önce tüket: ${warnings.size} ürün ›", fontSize = 12.sp, color = Color(0xFF9B360C))
+                            }
                         }
                     }
-                    Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFFFFEADB), border = BorderStroke(1.dp, Color(0xFFF0BA95))) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Color(0xFFFFCBAC)), shadowElevation = 3.dp) {
+                        Column(
+                            Modifier.background(Brush.linearGradient(listOf(Color(0xFFFFF5E9), Color(0xFFFFDFD1)))).padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Restaurant, null, tint = accent, modifier = Modifier.size(36.dp))
-                                Text("Elimdekilerle ne yapabilirim?", Modifier.padding(start = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink)
+                                Column(Modifier.weight(1f)) {
+                                    Text("Elimdekilerle ne yapabilirim?", fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, color = ink)
+                                    Text("Stokundaki malzemelere uygun tarifleri keşfet.", Modifier.padding(top = 4.dp),
+                                        fontSize = 13.sp, lineHeight = 17.sp, color = ink)
+                                }
+                                Image(painterResource(R.drawable.pantry_pot), null, Modifier.fillMaxWidth(0.28f))
                             }
-                            Text("Tariflerinden, mevcut stoklarına göre hazırlayabileceğin öneriler.", fontSize = 13.sp, lineHeight = 17.sp, color = ink)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SmallDashboardCard("Hemen yapılabilir", "$ready tarif", Icons.Outlined.CheckCircle, Modifier.weight(1f)) { onFilteredSuggestions("READY") }
-                                SmallDashboardCard("1–2 eksikle yapılır", "$almost tarif", Icons.Outlined.RestaurantMenu, Modifier.weight(1f)) { onFilteredSuggestions("ALMOST") }
+                            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                RecipeShortcut("Hemen yapılabilir ($ready)", Icons.Outlined.CheckCircle, Color(0xFF528020), Modifier.weight(1f)) {
+                                    onFilteredSuggestions("READY")
+                                }
+                                RecipeShortcut("1–2 eksikle yapılır ($almost)", Icons.Outlined.RestaurantMenu, accent, Modifier.weight(1f)) {
+                                    onFilteredSuggestions("ALMOST")
+                                }
                             }
-                            Button(onClick = onShowRecipeSuggestions, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Tarifleri Gör  →") }
+                            Button(onClick = onShowRecipeSuggestions, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD94A00))) {
+                                Text("Tarifleri Gör  →", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            }
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SmallDashboardCard("Bugünkü Planım", todayPlan, Icons.Outlined.DateRange, Modifier.weight(1f)) { tab = 2 }
-                        SmallDashboardCard("Alışveriş Listem", "$shopping ürün", Icons.Outlined.ShoppingCart, Modifier.weight(1f)) { tab = 3 }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Stok Özeti", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 21.sp, color = ink)
                         TextButton(onClick = { location = "Tümü"; tab = 1 }) { Text("Tümünü gör →", color = accent) }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val icons = listOf(Icons.Outlined.Kitchen, Icons.Outlined.AcUnit, Icons.Outlined.Inventory2, Icons.Outlined.LocalDining)
-                        storageLocations.forEachIndexed { index, place ->
-                            DashboardTile(place, "${pantry.count { it.storageLocation == place && it.remainingQuantity > 0 }} ürün", icons[index], Modifier.weight(1f)) { location = place; manual = false; tab = 1 }
+                    val icons = listOf(Icons.Outlined.Kitchen, Icons.Outlined.AcUnit, Icons.Outlined.Inventory2, Icons.Outlined.Eco)
+                    val tints = listOf(Color(0xFF598314), Color(0xFF0088CA), Color(0xFFA76416), Color(0xFF719318))
+                    DashboardGrid { index, modifier ->
+                        val place = storageLocations[index]
+                        val count = pantry.count { it.storageLocation == place && it.remainingQuantity > 0 }
+                        DashboardTile(place, "$count ürün", icons[index], modifier, tints[index]) {
+                            location = place
+                            manual = false
+                            tab = 1
                         }
                     }
-                    Text("⊕ Ürün Ekle", fontWeight = FontWeight.Bold, fontSize = 21.sp, color = ink)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DashboardTile("Fiş tara", "", Icons.Outlined.DocumentScanner, Modifier.weight(1f), onOpenReceiptScanner)
-                        DashboardTile("Barkod okut", "", Icons.Outlined.QrCodeScanner, Modifier.weight(1f), onOpenBarcodeScanner)
-                        DashboardTile("Ambalaj tara", "", Icons.Outlined.Inventory2, Modifier.weight(1f), onOpenPackageScanner)
-                        DashboardTile("Elle ekle", "", Icons.Outlined.Edit, Modifier.weight(1f)) { manual = true; tab = 1 }
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.AddCircle, null, tint = orange)
+                        Text("Ürün Ekle", Modifier.padding(start = 5.dp), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = ink)
+                    }
+                    DashboardGrid { index, modifier ->
+                        when (index) {
+                            0 -> DashboardTile("Fiş tara", "", Icons.Outlined.DocumentScanner, modifier, orange, onOpenReceiptScanner)
+                            1 -> DashboardTile("Barkod okut", "", Icons.Outlined.QrCodeScanner, modifier, orange, onOpenBarcodeScanner)
+                            2 -> DashboardTile("Ambalaj tara", "", Icons.Outlined.Inventory2, modifier, orange, onOpenPackageScanner)
+                            3 -> DashboardTile("Elle ekle", "", Icons.Outlined.Edit, modifier, orange) { manual = true; tab = 1 }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallDashboardCard("Bugünkü Planım", todayPlan, Icons.Outlined.DateRange, Modifier.weight(1f)) { tab = 2 }
+                        SmallDashboardCard("Alışveriş Listem", "$shopping ürün", Icons.Outlined.ShoppingCart, Modifier.weight(1f)) { tab = 3 }
                     }
                     Text("ⓘ Planladığın yemekler stoktan düşmez. “Yaptım” dediğinde miktarları onayladıktan sonra stok güncellenir.", color = ink, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
                 }
@@ -149,12 +218,48 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
     }
 }
 
-@Composable private fun DashboardTile(title: String, subtitle: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Surface(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(17.dp), color = Color(0xFFFFFCF7), border = BorderStroke(1.dp, Color(0xFFEEDACB)), shadowElevation = 1.dp) {
-        Column(Modifier.padding(vertical = 12.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, tint = accent, modifier = Modifier.size(28.dp))
-            Text(title, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, color = ink)
-            if (subtitle.isNotBlank()) Text(subtitle, fontSize = 11.sp, color = ink)
+@Composable
+private fun RecipeShortcut(label: String, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = modifier.fillMaxHeight(), shape = RoundedCornerShape(14.dp),
+        color = Color(0xFFFFFCF7), shadowElevation = 1.dp) {
+        Row(Modifier.heightIn(min = 48.dp).padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+            Text(label, Modifier.padding(start = 5.dp), fontSize = 12.sp, lineHeight = 15.sp,
+                fontWeight = FontWeight.SemiBold, color = ink)
+        }
+    }
+}
+
+@Composable
+private fun DashboardGrid(tile: @Composable (Int, Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth.value >= 340 * LocalDensity.current.fontScale) 4 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            repeat(4 / columns) { row ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(columns) { column ->
+                        tile(row * columns + column, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardTile(
+    title: String, subtitle: String, icon: ImageVector, modifier: Modifier, tint: Color, onClick: () -> Unit
+) {
+    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(15.dp),
+        color = Color(0xFFFFFBF5), border = BorderStroke(1.dp, Color(0xFFFFE7D5)), shadowElevation = 2.dp) {
+        Column(Modifier.padding(vertical = 9.dp, horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(25.dp))
+            Text(title, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium,
+                color = ink, textAlign = TextAlign.Center)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF776014))
+            }
         }
     }
 }
