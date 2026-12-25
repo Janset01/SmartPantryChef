@@ -1,5 +1,17 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import com.smartpantry.chef.R
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -49,10 +61,16 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+private val peach = Color(0xFFFFE9D5)
+private val sage = Color(0xFFEFEDD6)
+private val honey = Color(0xFFFFEFCC)
+
 private data class MealCategory(
     val databaseValue: String,
     val title: String,
-    val emoji: String
+    val emoji: String,
+    val image: Int? = null,
+    val tint: Color = peach
 )
 
 private data class ExpiringRecipeRecommendation(
@@ -68,17 +86,17 @@ private enum class SuggestionFilter {
 }
 
 private val mealCategories = listOf(
-    MealCategory("Kahvaltı", "Kahvaltı", "☀️"),
-    MealCategory("Öğle Yemeği", "Öğle", "🍲"),
-    MealCategory("Akşam Yemeği", "Akşam", "🌙"),
-    MealCategory("Ana Yemek", "Ana Yemek", "🍽️"),
-    MealCategory("Çorba", "Çorba", "🥣"),
-    MealCategory("Salata", "Salata", "🥗"),
-    MealCategory("Fırın", "Fırın", "♨️"),
-    MealCategory("Brunch", "Brunch", "🥞"),
-    MealCategory("Atıştırmalık", "Atıştırmalık", "🍿"),
-    MealCategory("Fit", "Fit", "🌿"),
-    MealCategory("Tatlı", "Tatlı", "🍰")
+    MealCategory("Kahvaltı", "Kahvaltı", "☀️", R.drawable.meal_breakfast, peach),
+    MealCategory("Öğle Yemeği", "Öğle", "🍲", R.drawable.meal_lunch, sage),
+    MealCategory("Akşam Yemeği", "Akşam", "🌙", R.drawable.meal_dinner, sage),
+    MealCategory("Ana Yemek", "Ana Yemek", "🍽️", R.drawable.meal_main, honey),
+    MealCategory("Çorba", "Çorba", "🥣", R.drawable.meal_soup, peach),
+    MealCategory("Salata", "Salata", "🥗", R.drawable.meal_salad, sage),
+    MealCategory("Fırın", "Fırın", "♨️", R.drawable.meal_bake, honey),
+    MealCategory("Brunch", "Brunch", "🥞", R.drawable.meal_brunch, peach),
+    MealCategory("Atıştırmalık", "Atıştırmalık", "🍿", R.drawable.meal_snack, sage),
+    MealCategory("Fit", "Fit", "🌿", R.drawable.meal_fit, honey),
+    MealCategory("Tatlı", "Tatlı", "🍰", R.drawable.meal_dessert, peach)
 )
 
 private fun availableMealCategories(matches: List<RecipeMatch>): List<MealCategory> {
@@ -194,15 +212,20 @@ fun PantryRecipeSuggestionsScreen(
         finally { isLoading = false }
     }
 
+    val categoriesScroll = rememberScrollState()
+    val recipesScroll = rememberScrollState()
+    LaunchedEffect(selectedCategory) {
+        if (selectedCategory != null) recipesScroll.scrollTo(0)
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFFFF8F2))
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp)
+            .verticalScroll(if (selectedCategory == null) categoriesScroll else recipesScroll)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
 
-        Button(
+        TextButton(
             onClick = {
                 if (selectedCategory == null) {
                     onBack()
@@ -215,7 +238,7 @@ fun PantryRecipeSuggestionsScreen(
             interactionSource = backPress,
             modifier = Modifier.graphicsLayer { scaleX = backScale; scaleY = backScale },
             shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF712B))
+            colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFA53C17))
         ) {
             Text(
                 if (selectedCategory == null) {
@@ -226,11 +249,28 @@ fun PantryRecipeSuggestionsScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        if (selectedCategory == null) {
+            Text(
+                "Elimdekilerle Ne Yapabilirim?",
+                modifier = Modifier.semantics { heading() },
+                fontFamily = FontFamily.Serif,
+                fontSize = 34.sp,
+                lineHeight = 38.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFA23C17)
+            )
+            Text(
+                "Stokundaki malzemelere uygun tarifler",
+                modifier = Modifier.padding(vertical = 10.dp),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF606127)
+            )
+        }
 
         OutlinedTextField(targetPortions, { targetPortions = it.filter(Char::isDigit).take(3) },
             label = { Text("Kaç porsiyon? (boşsa tarifteki miktar)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Text("Tarif detayındaki kullanım miktarlarını yemeği yaptığında ayrıca onaylayabilirsin.", fontSize = 12.sp, color = Color.Gray)
+        Text("Tarif detayındaki kullanım miktarlarını yemeği yaptığında ayrıca onaylayabilirsin.", fontSize = 12.sp, color = Color(0xFF69594D))
         Spacer(Modifier.height(12.dp))
         when {
             loadError != null -> { Text(loadError!!); Button(onClick = { retry++ }) { Text("Tekrar dene") } }
@@ -289,74 +329,35 @@ private fun CategorySelectionContent(
     onCategoryClick: (MealCategory) -> Unit
 ) {
 
-    Text(
-        text = "🍳 Elimdekilerle Ne Yapabilirim?",
-        fontSize = 27.sp,
-        fontWeight = FontWeight.Bold,
-        color = Color(0xFF493028)
-    )
-
-    Spacer(modifier = Modifier.height(6.dp))
-
-    Text(
-        text = "Önce ne yemek istediğini seç, sana en uygun tarifleri gösterelim.",
-        fontSize = 15.sp,
-        color = Color.Gray
-    )
-
-    Spacer(modifier = Modifier.height(20.dp))
-
     if (expiringRecommendations.isNotEmpty()) {
         ExpiringRecipesSection(
             recommendations = expiringRecommendations,
             onRecipeClick = onRecipeClick
         )
-
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
     }
 
-    availableMealCategories(matches)
-        .chunked(2)
-        .forEach { rowCategories ->
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-
-                rowCategories.forEach { category ->
-
-                    val categoryMatches =
-                        matches.filter {
-                            categoryMatchesRecipe(it.recipe, category)
-                        }
-
-                    val suitableCount =
-                        categoryMatches.count {
-                            it.status == MatchStatus.CAN_MAKE ||
-                                    it.status == MatchStatus.ALMOST_READY
-                        }
-
-                    MealCategoryCard(
-                        category = category,
-                        suitableCount = suitableCount,
-                        totalCount = categoryMatches.size,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onCategoryClick(category)
-                        }
-                    )
-                }
-
-                if (rowCategories.size == 1) {
-                    Spacer(
-                        modifier = Modifier.weight(1f)
-                    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth.value >= 350 * LocalDensity.current.fontScale) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            availableMealCategories(matches).chunked(columns).forEach { categories ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    categories.forEach { category ->
+                        val recipes = matches.filter { categoryMatchesRecipe(it.recipe, category) }
+                        MealCategoryCard(
+                            category = category,
+                            suitableCount = recipes.count {
+                                it.status == MatchStatus.CAN_MAKE || it.status == MatchStatus.ALMOST_READY
+                            },
+                            totalCount = recipes.size,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onCategoryClick(category) }
+                        )
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
         }
+    }
 }
 
 @Composable
@@ -367,58 +368,45 @@ private fun MealCategoryCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-
     Card(
-        modifier = modifier
-            .height(138.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 3.dp
-        )
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, if (category.tint == sage) Color(0xFFC6C49B) else Color(0xFFF5BA87)),
+        colors = CardDefaults.cardColors(containerColor = category.tint)
     ) {
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(start = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-
-            Text(
-                text = category.emoji,
-                fontSize = 28.sp
-            )
-
-            Column {
-
+            Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                 Text(
-                    text = category.title,
-                    fontSize = 18.sp,
+                    category.title,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = if (category.title.length > 9) 15.sp else 18.sp,
+                    lineHeight = 21.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF493028)
+                    color = Color(0xFF303313)
                 )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
                 Text(
-                    text =
-                        when {
-                            totalCount == 0 ->
-                                "Henüz tarif yok"
-
-                            suitableCount == 0 ->
-                                "$totalCount tarif var"
-
-                            else ->
-                                "$suitableCount uygun tarif"
-                        },
+                    when {
+                        totalCount == 0 -> "Henüz tarif yok"
+                        suitableCount == 0 -> "$totalCount tarif var"
+                        else -> "$suitableCount uygun tarif"
+                    },
                     fontSize = 13.sp,
-                    color = Color.Gray
+                    lineHeight = 17.sp,
+                    color = Color(0xFF565234)
                 )
+            }
+            if (category.image != null) {
+                Image(
+                    painterResource(category.image),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth(0.42f).height(86.dp)
+                )
+            } else {
+                Text(category.emoji, fontSize = 28.sp)
             }
         }
     }
