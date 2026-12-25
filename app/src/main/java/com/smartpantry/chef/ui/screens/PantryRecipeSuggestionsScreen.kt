@@ -645,8 +645,8 @@ private fun CompactRecipeCard(
                 Text(
                     when (match.status) {
                         MatchStatus.CAN_MAKE -> "✅ Evde her şey var"
-                        MatchStatus.ALMOST_READY -> "🛒 Sadece 1 malzeme eksik"
-                        MatchStatus.MISSING -> "🛒 ${match.missingIngredients.size} malzeme eksik"
+                        MatchStatus.ALMOST_READY, MatchStatus.MISSING ->
+                            "🛒 ${match.missingIngredients.size} malzeme eksik"
                     },
                     fontSize = 13.sp,
                     lineHeight = 17.sp,

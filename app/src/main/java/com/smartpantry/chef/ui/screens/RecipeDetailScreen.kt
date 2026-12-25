@@ -954,10 +954,10 @@ private fun PantryCompatibilitySection(
                                     "✅ Bu tarifi şu an yapabilirsin."
 
                                 MatchStatus.ALMOST_READY ->
-                                    "🟡 Neredeyse hazırsın. Sadece 1 malzeme eksik."
+                                    "🟡 Neredeyse hazırsın. ${match.missingIngredients.size} malzeme eksik."
 
                                 MatchStatus.MISSING ->
-                                    "🛒 Bazı malzemelerin eksik."
+                                    "🛒 ${match.missingIngredients.size} malzeme eksik."
                             },
                         fontWeight = FontWeight.SemiBold,
                         color =
