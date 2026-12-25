@@ -37,7 +37,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -602,120 +605,82 @@ private fun CompactRecipeCard(
     rank: Int?,
     onClick: () -> Unit
 ) {
-
+    val recipe = match.recipe
+    val medal = when (rank) {
+        1 -> "🥇 "
+        2 -> "🥈 "
+        3 -> "🥉 "
+        else -> ""
+    }
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 3.dp
-        )
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-
-        Column(
-            modifier = Modifier.padding(17.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-
+            val placeholder = painterResource(R.drawable.ic_recipe_plate)
+            AsyncImage(
+                model = recipe.imageUri?.takeIf { it.isNotBlank() },
+                contentDescription = null,
+                placeholder = placeholder,
+                error = placeholder,
+                fallback = placeholder,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(78.dp).clip(RoundedCornerShape(13.dp)).background(peach)
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text =
-                        buildString {
-                            if (rank != null && rank <= 3) {
-                                append(
-                                    when (rank) {
-                                        1 -> "🥇 "
-                                        2 -> "🥈 "
-                                        else -> "🥉 "
-                                    }
-                                )
-                            }
-
-                            append(match.recipe.name)
-                        },
-                    modifier = Modifier.weight(1f),
-                    fontSize = 18.sp,
+                    "$medal${recipe.name}",
+                    fontSize = 17.sp,
+                    lineHeight = 21.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF493028)
                 )
-
                 Text(
-                    text = "%${match.compatibilityPercent}",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFE66A26)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            LinearProgressIndicator(
-                progress = {
-                    match.compatibilityPercent / 100f
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(11.dp))
-
-            Text(
-                text =
                     when (match.status) {
-                        MatchStatus.CAN_MAKE ->
-                            "✅ Evde her şey var"
-
-                        MatchStatus.ALMOST_READY ->
-                            "🛒 Sadece 1 malzeme eksik"
-
-                        MatchStatus.MISSING -> {
-                            val count =
-                                match.missingIngredients.size
-
-                            "🛒 $count malzeme eksik"
-                        }
+                        MatchStatus.CAN_MAKE -> "✅ Evde her şey var"
+                        MatchStatus.ALMOST_READY -> "🛒 Sadece 1 malzeme eksik"
+                        MatchStatus.MISSING -> "🛒 ${match.missingIngredients.size} malzeme eksik"
                     },
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color =
-                    when (match.status) {
-                        MatchStatus.CAN_MAKE ->
-                            Color(0xFFDD6826)
-
-                        else ->
-                            Color(0xFFB96A34)
-                    }
-            )
-
-            if (expiringDaysLeft != null) {
-                Spacer(modifier = Modifier.height(7.dp))
-
-                Text(
-                    text =
-                        when (expiringDaysLeft) {
-                            0L -> "♻️ Bugün tüketilmesi gereken malzeme kullanıyor"
-                            1L -> "♻️ 1 gün içinde tüketilmesi gereken malzeme kullanıyor"
-                            else -> "♻️ $expiringDaysLeft gün içinde tüketilmesi gereken malzeme kullanıyor"
-                        },
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFE66A26)
+                    color = if (match.status == MatchStatus.CAN_MAKE) Color(0xFF436227) else Color(0xFF99401C)
+                )
+                Text(
+                    "⏱ ${recipe.preparationTime}  •  ${recipe.servings}",
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    color = Color(0xFF69594D)
                 )
             }
-
-            Spacer(modifier = Modifier.height(7.dp))
-
             Text(
-                text =
-                    "⏱ ${match.recipe.preparationTime}   •   ${match.recipe.servings}",
+                "%${match.compatibilityPercent}",
+                modifier = Modifier.background(sage, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 fontSize = 13.sp,
-                color = Color.Gray
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF435123)
+            )
+        }
+        if (expiringDaysLeft != null) {
+            Text(
+                when (expiringDaysLeft) {
+                    0L -> "♻️ Bugün tüketilmesi gereken malzeme kullanıyor"
+                    1L -> "♻️ 1 gün içinde tüketilmesi gereken malzeme kullanıyor"
+                    else -> "♻️ $expiringDaysLeft gün içinde tüketilmesi gereken malzeme kullanıyor"
+                },
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF99401C)
             )
         }
     }
