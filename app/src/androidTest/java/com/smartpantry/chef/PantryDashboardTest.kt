@@ -68,8 +68,9 @@ class PantryDashboardTest {
         val milk = com.smartpantry.chef.data.Ingredient(id = 1, name = "Süt", unit = "Litre",
             initialQuantity = 1.0, remainingQuantity = 1.0, purchaseDate = "01.01.2026",
             expirationDate = "20.01.2099")
+        val soon = java.time.LocalDate.now().plusDays(2).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"))
         val purchases = listOf(milk, milk.copy(id = 2, purchaseDate = "02.01.2026",
-            expirationDate = "10.01.2099", initialQuantity = 2.0, remainingQuantity = 2.0))
+            expirationDate = soon, initialQuantity = 2.0, remainingQuantity = 2.0))
         val repeat = mutableStateOf<com.smartpantry.chef.data.ProductStock?>(null)
         var added: com.smartpantry.chef.data.Ingredient? = null
         var selected: com.smartpantry.chef.data.ProductStock? = null
@@ -86,6 +87,7 @@ class PantryDashboardTest {
             }
         } }
         compose.onNodeWithText("Toplam 3 Litre").assertDoesNotExist()
+        compose.onNode(hasText("🥛 Süt Ürünleri") and hasText("⏰ 1")).assertExists()
         compose.onNodeWithText("🥛 Süt Ürünleri").performScrollTo().performClick()
         compose.onNodeWithText("Kapat").performClick()
         compose.onNodeWithText("Toplam 3 Litre").assertDoesNotExist()

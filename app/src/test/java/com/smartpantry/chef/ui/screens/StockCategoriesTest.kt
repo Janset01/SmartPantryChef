@@ -7,6 +7,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StockCategoriesTest {
+    @Test fun activeCategoriesPrecedeEmptyAndDepletedOnes() {
+        val ordered = stockCategories("Buzdolabı", setOf(VEGETABLES, EGGS, CHEESE), true, setOf(EGGS, CHEESE))
+        assertEquals(listOf(CHEESE, EGGS), ordered.take(2))
+        assertTrue(VEGETABLES in ordered)
+    }
+
     @Test fun eachLocationShowsOnlyItsDefaultsAndActualStock() {
         val all = stockCategories("Tümü", emptySet(), true)
         assertFalse(all.any { it.title == "Dondurulmuş" })

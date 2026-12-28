@@ -25,10 +25,11 @@ private val locationCategories = mapOf(
 internal fun stockCategories(
     location: String,
     stocked: Set<PantryMainCategory>,
-    browsing: Boolean
+    browsing: Boolean,
+    active: Set<PantryMainCategory> = stocked
 ): List<PantryMainCategory> {
     val defaults = locationCategories[location]
     return IngredientCategoryClassifier.groupedCategoryOrder().filter { category ->
         category in stocked || (browsing && category != OTHER && (defaults == null || category in defaults))
-    }
+    }.sortedBy { it !in active }
 }

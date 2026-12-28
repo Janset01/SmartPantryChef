@@ -1,10 +1,7 @@
 package com.smartpantry.chef.ui.screens.pantry
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
+import com.smartpantry.chef.ui.screens.isUpcoming
 import androidx.compose.material3.Surface
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -290,10 +287,14 @@ fun PantryInventoryTable(
         // KATEGORİLER
         // -------------------------------------------------------------
 
-        stockCategories(location, groupedItems.keys, browsing).chunked(2).forEach { pair ->
+        val today = LocalDate.now()
+        val active = groupedItems.filterValues { products -> products.any { it.total > 0 } }.keys
+        stockCategories(location, groupedItems.keys, browsing, active).chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { category ->
-                    val count = groupedItems[category].orEmpty().size
+                    val entries = groupedItems[category].orEmpty()
+                    val count = entries.size
+                    val upcoming = entries.count { product -> product.batches.any { it.isUpcoming(today) } }
                     Surface(
                         onClick = { if (count == 0) onAddCategory(category) else selected = category },
                         modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -305,8 +306,17 @@ fun PantryInventoryTable(
                             Text("${category.emoji} ${category.title}", color = Color(0xFF38231B),
                                 fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
-                            Text(if (count == 0) "0 ürün  + Ekle" else "$count ürün  ›",
-                                fontSize = 14.sp, color = if (count == 0) Color(0xFF765F53) else Color(0xFFAE400E))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(if (count == 0) "0 ürün  + Ekle" else "$count ürün  ›",
+                                    fontSize = 14.sp, color = if (count == 0) Color(0xFF765F53) else Color(0xFFAE400E))
+                                if (upcoming > 0) {
+                                    Text("⏰ $upcoming", Modifier.background(Color(0xFFFFE8CA), RoundedCornerShape(8.dp))
+                                        .semantics { stateDescription = "$upcoming ürünün tarihi yaklaşıyor" }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        color = Color(0xFF933900), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -405,7 +415,7 @@ internal fun ProductRow(
             Column(Modifier.weight(1f)) {
                 if (showLocation) Text(stock.first.storageLocation, color = Color(0xFF725D51), fontSize = 12.sp, lineHeight = 15.sp)
                 Text(stock.first.name.replaceFirstChar { it.titlecase(java.util.Locale.forLanguageTag("tr")) },
-                    fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = ink)
+                    fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = Color(0xFF186048))
                 Text("Toplam ${stockAmount(stock.total)} ${stock.unit}",
                     fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = accent)
             }
@@ -413,14 +423,15 @@ internal fun ProductRow(
             Text(if (open) "▲" else "▼", fontSize = 12.sp, color = ink)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onUse(stock) }, enabled = stock.available > 0, modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(5.dp, 6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accent)) {
-                Text("Kullandım", fontWeight = FontWeight.Bold)
+            Surface(onClick = { onUse(stock) }, enabled = stock.available > 0,
+                shape = RoundedCornerShape(10.dp), color = if (stock.available > 0) accent else Color.Gray) {
+                Text("Kullandım", Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             }
-            OutlinedButton(onClick = { onNewPurchase(stock) }, modifier = Modifier.weight(1.3f),
-                shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(5.dp, 6.dp)) {
-                Text("+ Yeni alış ekle", fontWeight = FontWeight.Bold, color = accent)
+            Surface(onClick = { onNewPurchase(stock) }, shape = RoundedCornerShape(10.dp),
+                color = Color(0xFFFFEFE3)) {
+                Text("+ Yeni alış ekle", Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = accent)
             }
         }
         if (!open) return@Column
