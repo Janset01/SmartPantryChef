@@ -45,6 +45,23 @@ class PantryDashboardTest {
         } finally { db.close() }
     }
 
+    @Test fun flourCupNeedsNoManualWeight() {
+        val item = com.smartpantry.chef.data.Ingredient(name = "Un", unit = "Kilogram",
+            initialQuantity = 1.0, remainingQuantity = 1.0, expirationDate = "")
+        val stock = com.smartpantry.chef.data.ProductStock(listOf(item))
+        var confirmed = 0.0
+        compose.setContent { MaterialTheme {
+            com.smartpantry.chef.ui.screens.StockAmountDialog(stock, false, false, {}) { amount, _ -> confirmed = amount }
+        } }
+        compose.onNodeWithText("Kilogram ▾").performClick()
+        compose.onNodeWithText("Su bardağı").performScrollTo().performClick()
+        compose.onNodeWithText("Miktar").performTextReplacement("1")
+        compose.onNodeWithText("≈ 100 Gram", substring = true).assertExists()
+        compose.onNodeWithText("0,9 Kilogram", substring = true).assertExists()
+        compose.onNodeWithText("Stoktan düş").performClick()
+        compose.runOnIdle { assertEquals(0.1, confirmed, 0.000001) }
+    }
+
     @Test fun useMillilitresAndPreviewLitres() = checkAmount(false)
     @Test fun discardMillilitresAndPreviewLitres() = checkAmount(true)
 

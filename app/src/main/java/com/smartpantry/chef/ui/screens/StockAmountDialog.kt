@@ -17,8 +17,7 @@ import com.smartpantry.chef.data.ProductStock
 import com.smartpantry.chef.ui.screens.pantry.stockAmount
 import kotlin.math.abs
 
-private val measures = listOf("Adet", "Gram", "Kilogram", "Mililitre", "Litre", "Paket",
-    "Su bardağı", "Çay bardağı", "Yemek kaşığı", "Tatlı kaşığı", "Çay kaşığı")
+private val measures = listOf("Adet", "Gram", "Kilogram", "Mililitre", "Litre", "Paket") + householdMl.keys
 
 @Composable
 internal fun StockAmountDialog(
@@ -37,7 +36,10 @@ internal fun StockAmountDialog(
         else -> stock.unit
     }
     val automatic = pantryConvertQuantity(1.0, unit, stock.unit)
-    val ratio = automatic ?: parsePositivePantryQuantity(factor)?.let { pantryConvertQuantity(it, base, stock.unit) }
+    val suggested = householdAmount(stock.first.name, unit, base)
+    var custom by rememberSaveable { mutableStateOf(false) }
+    val equivalent = if (custom || suggested == null) parsePositivePantryQuantity(factor) else suggested
+    val ratio = automatic ?: equivalent?.let { pantryConvertQuantity(it, base, stock.unit) }
     val amount = parsePositivePantryQuantity(input)?.let { value ->
         ratio?.let { value * it }
     }?.takeIf { it.isFinite() && it > 0 }
@@ -72,6 +74,7 @@ internal fun StockAmountDialog(
                                             pantryConvertQuantity(it, unit, choice)?.let(::stockAmount)
                                         }.orEmpty()
                                         unit = choice
+                                        custom = false
                                         factor = ""
                                     }
                                     expanded = false
@@ -80,13 +83,22 @@ internal fun StockAmountDialog(
                         }
                     }
                 }
-                if (automatic == null) {
+                if (suggested != null && automatic == null) {
+                    val sign = if (base == "Gram") "≈" else "="
+                    Text("1 $unit (${householdMl[unit]} ml) $sign ${stockAmount(suggested)} $base")
+                    TextButton(onClick = {
+                        custom = !custom
+                        factor = stockAmount(suggested)
+                    }, enabled = !busy) { Text(if (custom) "Otomatik ölçüye dön" else "Ölçüyü değiştir") }
+                }
+                if (automatic == null && (suggested == null || custom)) {
                     Text("1 $unit bu ürün için kaç $base?")
                     OutlinedTextField(factor, { factor = it }, enabled = !busy, singleLine = true,
                         label = { Text("Ölçü karşılığı ($base)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 }
                 TextButton(enabled = !busy, onClick = {
+                    custom = false
                     unit = stock.unit
                     factor = ""
                     input = stockAmount(limit)
@@ -95,6 +107,7 @@ internal fun StockAmountDialog(
                 if (input.isNotBlank() && parsePositivePantryQuantity(input) == null)
                     Text("Sıfırdan büyük bir miktar gir.", color = MaterialTheme.colorScheme.error)
                 val result = if (discard) "Kalan tarihi geçmiş stok" else "Kalan kullanılabilir stok"
+                if (valid && suggested != null) Text("Düşülecek · ${stockAmount(deduction)} ${stock.unit}")
                 Text("$result · ${stockAmount(remaining)} ${stock.unit}", fontWeight = FontWeight.Bold)
                 if (discard) {
                     Row(Modifier.clickable(enabled = !busy) { replace = !replace }, verticalAlignment = Alignment.CenterVertically) {
