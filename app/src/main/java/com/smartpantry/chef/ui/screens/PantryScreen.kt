@@ -73,7 +73,6 @@ import com.smartpantry.chef.data.scheduleExpirationChecks
 import com.smartpantry.chef.ui.screens.pantry.DeleteIngredientDialog
 import com.smartpantry.chef.ui.screens.pantry.EditIngredientDialog
 import com.smartpantry.chef.ui.screens.pantry.PantryInventoryTable
-import com.smartpantry.chef.ui.screens.pantry.stockAmount
 import com.smartpantry.chef.data.ProductStock
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -285,12 +284,12 @@ fun PantryStockScreen(
 
     var discardStock by remember { mutableStateOf<ProductStock?>(null) }
     var processingExpired by remember { mutableStateOf(false) }
-    fun processExpired(stock: ProductStock, discard: Boolean, replace: Boolean) {
+    fun processExpired(stock: ProductStock, discard: Boolean, replace: Boolean, amount: Double = stock.total) {
         if (processingExpired) return
         processingExpired = true
         scope.launch {
             try {
-                val updated = com.smartpantry.chef.data.PantryRepository(database).handleExpired(stock, discard, replace)
+                val updated = com.smartpantry.chef.data.PantryRepository(database).handleExpired(stock, discard, replace, amount)
                 ingredients = ingredientDao.getAllIngredients()
                 discardStock = null
                 val message = when {
@@ -313,27 +312,9 @@ fun PantryStockScreen(
         if (discard) discardStock = stock else processExpired(stock, false, true)
     }
     discardStock?.let { stock ->
-        var replace by remember(stock) { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { if (!processingExpired) discardStock = null },
-            title = { Text("Çöpe attığını onayla") },
-            text = {
-                Column {
-                    Text("${stock.first.name} · ${stock.first.storageLocation}", fontWeight = FontWeight.Bold)
-                    Text("Tarihi geçen ${stock.batches.size} alıştan toplam ${stockAmount(stock.total)} ${stock.unit} stoktan düşülecek.")
-                    Row(Modifier.clickable(enabled = !processingExpired) { replace = !replace },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(checked = replace, onCheckedChange = null,
-                            modifier = Modifier.padding(12.dp))
-                        Text("Alışveriş listesine de ekle")
-                    }
-                }
-            },
-            confirmButton = { Button(enabled = !processingExpired, onClick = { processExpired(stock, true, replace) }) {
-                Text("Onayla")
-            } },
-            dismissButton = { TextButton(enabled = !processingExpired, onClick = { discardStock = null }) { Text("İptal") } }
-        )
+        StockAmountDialog(stock, discard = true, busy = processingExpired, onDismiss = { discardStock = null }) { amount, replace ->
+            processExpired(stock, true, replace, amount)
+        }
     }
 
     com.smartpantry.chef.ui.screens.pantry.StockSearch(
@@ -765,60 +746,26 @@ fun PantryStockScreen(
     ingredientToUse?.let { stock ->
         val operationId = remember(stock) { java.util.UUID.randomUUID().toString() }
 
-        UseIngredientDialog(
-            stock = stock,
-
-            onDismiss = {
-                ingredientToUse = null
-            },
-
-            onConfirm = { amountUsed ->
-
-                if (!amountUsed.isFinite() || amountUsed <= 0) {
-
-                    Toast.makeText(
-                        context,
-                        "Geçerli bir miktar gir",
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    return@UseIngredientDialog
-                }
-
-                if (
-                    amountUsed > stock.available + 1e-9
-                ) {
-
-                    Toast.makeText(
-                        context,
-                        "Bu kadar stok yok",
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    return@UseIngredientDialog
-                }
-
+        var busy by remember(stock) { mutableStateOf(false) }
+        StockAmountDialog(stock, discard = false, busy = busy, onDismiss = { ingredientToUse = null }) { amount, _ ->
+            if (!busy) {
+                busy = true
                 scope.launch {
-                    if (!com.smartpantry.chef.data.PantryRepository(database).useStock(stock, amountUsed, operationId)) {
+                    try {
+                        val updated = com.smartpantry.chef.data.PantryRepository(database).useStock(stock, amount, operationId)
                         ingredients = ingredientDao.getAllIngredients()
                         ingredientToUse = null
-                        Toast.makeText(context, "Stok değişti. Miktarı kontrol et.", Toast.LENGTH_SHORT).show()
-                        return@launch
+                        Toast.makeText(context, if (updated) "Stok güncellendi" else "Stok değişti. Miktarı kontrol et.", Toast.LENGTH_SHORT).show()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "İşlem tamamlanamadı. Tekrar dene.", Toast.LENGTH_SHORT).show()
+                    } finally {
+                        busy = false
                     }
-                    ingredients =
-                        ingredientDao
-                            .getAllIngredients()
-
-                    ingredientToUse = null
-
-                    Toast.makeText(
-                        context,
-                        "Stok güncellendi ✅",
-                        Toast.LENGTH_SHORT
-                    ).show()
                 }
             }
-        )
+        }
     }
 
     // ------------------------------------------------
@@ -903,120 +850,4 @@ fun PantryStockScreen(
             }
         )
     }
-}
-
-// ------------------------------------------------
-// KULLANILAN MİKTAR DIALOG
-// ------------------------------------------------
-
-@Composable
-private fun UseIngredientDialog(
-    stock: ProductStock,
-    onDismiss: () -> Unit,
-    onConfirm: (Double) -> Unit
-) {
-
-    var amount by remember(stock) {
-        mutableStateOf("")
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-
-        title = {
-
-            Text(
-                text = "🍴 ${stock.first.name}"
-            )
-        },
-
-        text = {
-
-            Column {
-
-                Text("${stock.first.storageLocation} · Kullanılabilir ${stockAmount(stock.available)} ${stock.unit}")
-                val first = stock.usable.first()
-                Text(if (first.expirationDate.isBlank()) "Önce en eski alıştan düşülür."
-                    else "Önce ${first.dateType} ${first.expirationDate} tarihli alımdan düşülür.")
-                if (stock.usable.size > 1) Text("Yetmezse sıradaki alımdan devam edilir.")
-                Spacer(Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = amount,
-
-                    onValueChange = { newValue ->
-
-                        amount =
-                            newValue.filter {
-
-                                it.isDigit() ||
-                                        it == ',' ||
-                                        it == '.'
-                            }
-                    },
-
-                    modifier =
-                        Modifier.fillMaxWidth(),
-
-                    label = {
-
-                        Text(
-                            "Ne kadar kullandın?"
-                        )
-                    },
-
-                    suffix = {
-
-                        Text(
-                            stock.unit
-                        )
-                    },
-
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType =
-                                KeyboardType.Text
-                        ),
-
-                    singleLine = true
-                )
-            }
-        },
-
-        confirmButton = {
-
-            Button(
-                onClick = {
-
-                    val amountValue =
-                        amount
-                            .replace(",", ".")
-                            .toDoubleOrNull()
-
-                    if (amountValue != null) {
-
-                        onConfirm(
-                            amountValue
-                        )
-                    }
-                }
-            ) {
-
-                Text(
-                    "Stoktan Düş"
-                )
-            }
-        },
-
-        dismissButton = {
-
-            TextButton(
-                onClick = onDismiss
-            ) {
-
-                Text(
-                    "İptal"
-                )
-            }
-        }
-    )
 }

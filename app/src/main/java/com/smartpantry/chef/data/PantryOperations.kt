@@ -113,16 +113,27 @@ class PantryRepository(private val db: AppDatabase) {
         true
     }
 
-    suspend fun handleExpired(stock: ProductStock, discard: Boolean, replace: Boolean): Boolean = db.withTransaction {
+    suspend fun handleExpired(stock: ProductStock, discard: Boolean, replace: Boolean, amount: Double = stock.total): Boolean = db.withTransaction {
         require(discard || replace)
         val rows = db.ingredientDao().getAllIngredients().associateBy { it.id }
         val today = LocalDate.now()
         if (stock.batches.any { rows[it.id] != it || it.remainingQuantity <= 0 ||
                 pantryDate(it.expirationDate)?.isBefore(today) != true }) return@withTransaction false
-        if (replace) addShopping(stock.first.name, stock.total, stock.unit, minimum = true)
+        if (!amount.isFinite() || amount <= 0 || amount > stock.total + 1e-9) return@withTransaction false
+        val quantity = minOf(amount, stock.total)
+        if (replace) addShopping(stock.first.name, quantity, stock.unit, minimum = true)
         if (discard) {
-            stock.batches.forEach { db.ingredientDao().updateIngredient(it.copy(remainingQuantity = 0.0)) }
-            record("${stock.first.name} çöpe atıldı • ${stock.total} ${stock.unit} • ${stock.first.storageLocation}")
+            var left = quantity
+            for (item in stock.batches.sortedWith(consumptionOrder)) {
+                if (left <= 0) break
+                val available = checkNotNull(pantryConvertQuantity(item.remainingQuantity, item.unit, stock.unit))
+                val used = minOf(left, available)
+                val remaining = if (quantity == stock.total || used == available) 0.0 else
+                    item.remainingQuantity - checkNotNull(pantryConvertQuantity(used, stock.unit, item.unit))
+                db.ingredientDao().updateIngredient(item.copy(remainingQuantity = remaining.coerceAtLeast(0.0)))
+                left -= used
+            }
+            record("${stock.first.name} çöpe atıldı • $quantity ${stock.unit} • ${stock.first.storageLocation}")
         }
         true
     }

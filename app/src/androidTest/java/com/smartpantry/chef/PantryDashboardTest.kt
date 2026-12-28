@@ -45,6 +45,27 @@ class PantryDashboardTest {
         } finally { db.close() }
     }
 
+    @Test fun useMillilitresAndPreviewLitres() = checkAmount(false)
+    @Test fun discardMillilitresAndPreviewLitres() = checkAmount(true)
+
+    private fun checkAmount(discard: Boolean) {
+        val milk = com.smartpantry.chef.data.Ingredient(name = "Süt", unit = "Litre",
+            initialQuantity = 2.0, remainingQuantity = 2.0, expirationDate = if (discard) "01.01.2000" else "")
+        val stock = com.smartpantry.chef.data.ProductStock(listOf(milk))
+        var confirmed = 0.0
+        compose.setContent { MaterialTheme {
+            com.smartpantry.chef.ui.screens.StockAmountDialog(stock, discard, false, {}) { amount, _ ->
+                confirmed = amount
+            }
+        } }
+        compose.onNodeWithText("Litre ▾").performClick()
+        compose.onNodeWithText("Mililitre").performClick()
+        compose.onNodeWithText("Miktar").performTextReplacement("200")
+        compose.onNodeWithText("1,8 Litre", substring = true).assertExists()
+        compose.onNodeWithText(if (discard) "Onayla" else "Stoktan düş").performClick()
+        compose.runOnIdle { assertEquals(0.2, confirmed, 0.000001) }
+    }
+
     @Test fun stockSearchFindsFoodAcrossLocations() {
         val milk = com.smartpantry.chef.data.Ingredient(id = 1, name = "Süt", unit = "Litre",
             initialQuantity = 1.0, remainingQuantity = 1.0, expirationDate = "")

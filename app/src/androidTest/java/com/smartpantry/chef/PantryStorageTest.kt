@@ -33,6 +33,25 @@ class PantryStorageTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun partialDiscardAcrossUnitsOnlyReplacesDiscardedAmount() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val repo = PantryRepository(db)
+            val item = Ingredient(name = "Peynir", initialQuantity = 1.0, remainingQuantity = 1.0,
+                unit = "Kilogram", expirationDate = "02.01.2000")
+            repo.add(item, "kg")
+            repo.add(item.copy(unit = "Gram", initialQuantity = 100.0, remainingQuantity = 100.0,
+                expirationDate = "01.01.2000"), "grams")
+            val stock = groupStock(db.ingredientDao().getAllIngredients()).single()
+            assertFalse(repo.handleExpired(stock, true, true, 2.0))
+            assertTrue(repo.handleExpired(stock, true, true, 0.3))
+            val rows = db.ingredientDao().getAllIngredients()
+            assertEquals(0.0, rows.single { it.unit == "Gram" }.remainingQuantity, 0.0)
+            assertEquals(0.8, rows.single { it.unit == "Kilogram" }.remainingQuantity, 0.00001)
+            assertEquals(0.3, db.shoppingItemDao().getAllShoppingItems().single().quantity, 0.00001)
+        } finally { db.close() }
+    }
+
     @Test fun expiredReplacementAndDiscardLeaveFreshStockIntact() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         try {
