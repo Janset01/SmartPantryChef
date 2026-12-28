@@ -85,7 +85,11 @@ class PantryDashboardTest {
                 NewPurchaseDialog(stock, { repeat.value = null }) { item, _ -> added = item; repeat.value = null }
             }
         } }
+        compose.onNodeWithText("Toplam 3 Litre").assertDoesNotExist()
         compose.onNodeWithText("🥛 Süt Ürünleri").performScrollTo().performClick()
+        compose.onNodeWithText("Kapat").performClick()
+        compose.onNodeWithText("Toplam 3 Litre").assertDoesNotExist()
+        compose.onNodeWithText("🥛 Süt Ürünleri").performClick()
         compose.onNodeWithText("Toplam 3 Litre").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("01.01.2026", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Süt").performClick()

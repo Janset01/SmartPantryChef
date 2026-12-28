@@ -36,7 +36,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,16 +85,7 @@ fun PantryInventoryTable(
         mutableStateOf(PantryTableFilter.ALL)
     }
 
-    val expandedCategories =
-        remember {
-            mutableStateMapOf<PantryMainCategory, Boolean>()
-        }
-
-    val showAllItemsByCategory =
-        remember {
-            mutableStateMapOf<PantryMainCategory, Boolean>()
-        }
-
+    var selected by remember(location, selectedFilter) { mutableStateOf<PantryMainCategory?>(null) }
     val classifiedItems =
         remember(ingredients) {
             ingredients.map { ingredient ->
@@ -261,47 +258,7 @@ fun PantryInventoryTable(
             )
         }
 
-        Row(
-            modifier =
-                Modifier.fillMaxWidth(),
-            horizontalArrangement =
-                Arrangement.End
-        ) {
-            TextButton(
-                onClick = {
-                    groupedItems.keys.forEach {
-                            category ->
-                        expandedCategories[
-                            category
-                        ] = true
-                    }
-                }
-            ) {
-                Text("Tümünü Aç")
-            }
-
-            TextButton(
-                onClick = {
-                    groupedItems.keys.forEach {
-                            category ->
-                        expandedCategories[
-                            category
-                        ] = false
-                        showAllItemsByCategory[
-                            category
-                        ] = false
-                    }
-                }
-            ) {
-                Text("Tümünü Kapat")
-            }
-        }
-
-        Spacer(
-            modifier =
-                Modifier.height(8.dp)
-        )
-
+        Spacer(Modifier.height(10.dp))
         val browsing = showEmptyCategories && selectedFilter == PantryTableFilter.ALL
         if (!browsing && filteredItems.isEmpty()) {
 
@@ -333,33 +290,60 @@ fun PantryInventoryTable(
         // KATEGORİLER
         // -------------------------------------------------------------
 
-        stockCategories(location, groupedItems.keys, browsing).forEach { category ->
-            val categoryItems = groupedItems[category].orEmpty()
-            val autoExpand = selectedFilter != PantryTableFilter.ALL
-            val expanded = expandedCategories[category] ?: autoExpand
-            val showAllItems = showAllItemsByCategory[category] ?: false
-
-            PantryCategoryTable(
-                category = category,
-                products = categoryItems,
-                showLocation = location == "Tümü",
-                expanded = expanded && categoryItems.isNotEmpty(),
-                showAllItems = showAllItems,
-                onToggleExpanded = {
-                    if (categoryItems.isEmpty()) {
-                        onAddCategory(category)
-                    } else {
-                        expandedCategories[category] = !expanded
-                        if (expanded) showAllItemsByCategory[category] = false
+        stockCategories(location, groupedItems.keys, browsing).chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { category ->
+                    val count = groupedItems[category].orEmpty().size
+                    Surface(
+                        onClick = { if (count == 0) onAddCategory(category) else selected = category },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFF0DFD1))
+                    ) {
+                        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("${category.emoji} ${category.title}", color = Color(0xFF38231B),
+                                fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text(if (count == 0) "0 ürün  + Ekle" else "$count ürün  ›",
+                                fontSize = 14.sp, color = if (count == 0) Color(0xFF765F53) else Color(0xFFAE400E))
+                        }
                     }
-                },
-                onToggleShowAll = { showAllItemsByCategory[category] = !showAllItems },
-                onNewPurchase = onNewPurchase,
-                onUseClick = onUseClick,
-                onEditClick = onEditClick,
-                onDeleteClick = onDeleteClick
-            )
-            Spacer(Modifier.height(12.dp))
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        selected?.let { category ->
+            val products = groupedItems[category].orEmpty()
+            Dialog(onDismissRequest = { selected = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxWidth().padding(16.dp).heightIn(max = 570.dp),
+                    shape = RoundedCornerShape(22.dp), color = Color(0xFFFFF8F2)) {
+                    Column {
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(category.title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                                color = Color(0xFF38231B))
+                            TextButton(onClick = { selected = null }) { Text("Kapat") }
+                        }
+                        Text("$location · ${products.size} ürün", Modifier.padding(start = 16.dp, bottom = 8.dp),
+                            color = Color(0xFF765F53))
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            products.forEach { stock ->
+                                key(stock.first.id) {
+                                    Surface(shape = RoundedCornerShape(14.dp), color = Color.White) {
+                                        ProductRow(stock, onNewPurchase, onUseClick, onEditClick, onDeleteClick, location == "Tümü")
+                                    }
+                                }
+                            }
+                        }
+                        TextButton(onClick = { selected = null; onAddCategory(category) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("+ Ürün ekle", color = Color(0xFFAE400E), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -396,113 +380,6 @@ private fun PantrySummaryValue(
             color =
                 Color(0xFF8A7568)
         )
-    }
-}
-
-@Composable
-private fun PantryCategoryTable(
-    category: PantryMainCategory,
-    products: List<ProductStock>,
-    showLocation: Boolean,
-    expanded: Boolean,
-    showAllItems: Boolean,
-    onToggleExpanded: () -> Unit,
-    onToggleShowAll: () -> Unit,
-    onNewPurchase: (ProductStock) -> Unit,
-    onUseClick: (ProductStock) -> Unit,
-    onEditClick: (Ingredient) -> Unit,
-    onDeleteClick: (Ingredient) -> Unit
-) {
-
-    Card(
-        modifier =
-            Modifier.fillMaxWidth(),
-        shape =
-            RoundedCornerShape(18.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    Color.White
-            ),
-        elevation =
-            CardDefaults
-                .cardElevation(
-                    defaultElevation =
-                        2.dp
-                )
-    ) {
-
-        Column(
-            modifier =
-                Modifier.fillMaxWidth()
-        ) {
-
-            TextButton(
-                onClick =
-                    onToggleExpanded,
-                modifier =
-                    Modifier.fillMaxWidth()
-            ) {
-
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = 6.dp,
-                                vertical = 2.dp
-                            ),
-                    verticalAlignment =
-                        Alignment.CenterVertically
-                ) {
-
-                    Text(
-                        text =
-                            "${category.emoji} " +
-                                    category.title,
-                        modifier =
-                            Modifier.weight(1f),
-                        fontSize = 18.sp,
-                        fontWeight =
-                            FontWeight.Bold,
-                        color =
-                            Color(0xFF38231B)
-                    )
-
-                    Text(
-                        text =
-                            if (products.isEmpty()) "0 ürün  + Ekle" else "${products.size} ürün  " +
-                                    if (expanded) {
-                                        "▲"
-                                    } else {
-                                        "▼"
-                                    },
-                        fontSize = 13.sp,
-                        color =
-                            Color(0xFF8A7568)
-                    )
-                }
-            }
-
-            if (expanded) {
-
-                HorizontalDivider(
-                    color =
-                        Color(0xFFF1DED1)
-                )
-
-                val visible = if (showAllItems) products else products.take(3)
-                visible.forEach { stock ->
-                    key(stock.first.id) { ProductRow(stock, onNewPurchase, onUseClick, onEditClick, onDeleteClick, showLocation) }
-                    HorizontalDivider(color = Color(0xFFF1DED1))
-                }
-                if (products.size > 3) {
-                    TextButton(onClick = onToggleShowAll, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (showAllItems) "Daralt" else "Devamını gör (${products.size - 3})")
-                    }
-                }
-            }
-        }
     }
 }
 
