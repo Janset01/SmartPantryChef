@@ -283,12 +283,14 @@ fun PantryStockScreen(
     // ANA EKRAN
     // ------------------------------------------------
 
+    com.smartpantry.chef.ui.screens.pantry.StockSearch(
+        ingredients, enabled = !showManualForm, onNewPurchase = { repeatPurchase = it },
+        onUse = { ingredientToUse = it }, onEdit = { ingredientToEdit = it }, onDelete = { ingredientToDelete = it }
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                pantryCream
-            )
+            .background(pantryCream)
             .verticalScroll(stockScroll)
             .padding(20.dp)
     ) {
@@ -688,6 +690,8 @@ fun PantryStockScreen(
         Spacer(
             modifier = Modifier.height(30.dp)
         )
+    }
+
     }
 
     // ------------------------------------------------

@@ -45,6 +45,25 @@ class PantryDashboardTest {
         } finally { db.close() }
     }
 
+    @Test fun stockSearchFindsFoodAcrossLocations() {
+        val milk = com.smartpantry.chef.data.Ingredient(id = 1, name = "Süt", unit = "Litre",
+            initialQuantity = 1.0, remainingQuantity = 1.0, expirationDate = "")
+        val entries = listOf(milk, milk.copy(id = 2, storageLocation = "Dondurucu"),
+            milk.copy(id = 3, name = "Elma"))
+        compose.setContent { MaterialTheme {
+            com.smartpantry.chef.ui.screens.pantry.StockSearch(entries, true, {}, {}, {}, {}) {
+                androidx.compose.material3.Text("Stok listesi")
+            }
+        } }
+        compose.onNode(hasSetTextAction()).performTextInput("sut")
+        compose.onNodeWithText("2 sonuç").assertExists()
+        compose.onNodeWithText("Buzdolabı").assertExists()
+        compose.onNodeWithText("Dondurucu").assertExists()
+        compose.onNodeWithText("Elma").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Aramayı temizle").performClick()
+        compose.onNodeWithText("Stok listesi").assertExists()
+    }
+
     @Test fun productShowsTotalAndIndividualPurchases() {
         val milk = com.smartpantry.chef.data.Ingredient(id = 1, name = "Süt", unit = "Litre",
             initialQuantity = 1.0, remainingQuantity = 1.0, purchaseDate = "01.01.2026",
@@ -68,10 +87,14 @@ class PantryDashboardTest {
         } }
         compose.onNodeWithText("🥛 Süt Ürünleri").performScrollTo().performClick()
         compose.onNodeWithText("Toplam 3 Litre").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("01.01.2026", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Süt").performClick()
         purchases.forEach {
             compose.onNodeWithText(it.purchaseDate, substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText(it.expirationDate, substring = true).performScrollTo().assertIsDisplayed()
         }
+        compose.onNodeWithText("Süt").performScrollTo().performClick()
+        compose.onNodeWithText("01.01.2026", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Kullandım").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(2, 1), selected?.usable?.map { it.id }) }
         compose.onNodeWithText("+ Yeni alış ekle").performScrollTo().performClick()

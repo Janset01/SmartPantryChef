@@ -28,7 +28,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,8 +58,6 @@ private enum class PantryTableFilter {
 
 private data class PantryTableItem(
     val ingredient: Ingredient,
-    val mainCategory: PantryMainCategory,
-    val subCategory: String,
     val stockPercent: Int,
     val daysLeft: Long?
 )
@@ -73,10 +74,6 @@ fun PantryInventoryTable(
     onEditClick: (Ingredient) -> Unit,
     onDeleteClick: (Ingredient) -> Unit
 ) {
-
-    var searchText by remember {
-        mutableStateOf("")
-    }
 
     var selectedFilter by remember {
         mutableStateOf(PantryTableFilter.ALL)
@@ -96,16 +93,8 @@ fun PantryInventoryTable(
         remember(ingredients) {
             ingredients.map { ingredient ->
 
-                val category =
-                    IngredientCategoryClassifier
-                        .classify(
-                            ingredient
-                        )
-
                 PantryTableItem(
                     ingredient = ingredient,
-                    mainCategory = category.mainCategory,
-                    subCategory = category.subCategory,
                     stockPercent = stockPercent(ingredient),
                     daysLeft = expirationDaysLeft(
                         ingredient.expirationDate
@@ -117,28 +106,9 @@ fun PantryInventoryTable(
     val filteredItems =
         remember(
             classifiedItems,
-            searchText,
             selectedFilter
         ) {
             classifiedItems.filter { item ->
-
-            val matchesSearch =
-                searchText.isBlank() ||
-                        item.ingredient.name
-                            .contains(
-                                searchText,
-                                ignoreCase = true
-                            ) ||
-                        item.subCategory
-                            .contains(
-                                searchText,
-                                ignoreCase = true
-                            ) ||
-                        item.mainCategory.title
-                            .contains(
-                                searchText,
-                                ignoreCase = true
-                            )
 
             val matchesFilter =
                 when (selectedFilter) {
@@ -154,8 +124,7 @@ fun PantryInventoryTable(
                                 item.daysLeft in 0L..5L
                 }
 
-            matchesSearch &&
-                    matchesFilter
+            matchesFilter
             }
         }
 
@@ -235,35 +204,6 @@ fun PantryInventoryTable(
         Spacer(
             modifier =
                 Modifier.height(12.dp)
-        )
-
-        // -------------------------------------------------------------
-        // ARAMA
-        // -------------------------------------------------------------
-
-        OutlinedTextField(
-            value = searchText,
-            onValueChange = {
-                searchText = it
-            },
-            modifier =
-                Modifier.fillMaxWidth(),
-            label = {
-                Text(
-                    "🔎 Malzeme ara"
-                )
-            },
-            placeholder = {
-                Text(
-                    "Örn. sarımsak, süt, kahve..."
-                )
-            },
-            singleLine = true
-        )
-
-        Spacer(
-            modifier =
-                Modifier.height(10.dp)
         )
 
         // -------------------------------------------------------------
@@ -362,7 +302,7 @@ fun PantryInventoryTable(
                 Modifier.height(8.dp)
         )
 
-        val browsing = showEmptyCategories && selectedFilter == PantryTableFilter.ALL && searchText.isBlank()
+        val browsing = showEmptyCategories && selectedFilter == PantryTableFilter.ALL
         if (!browsing && filteredItems.isEmpty()) {
 
             Card(
@@ -395,13 +335,14 @@ fun PantryInventoryTable(
 
         stockCategories(location, groupedItems.keys, browsing).forEach { category ->
             val categoryItems = groupedItems[category].orEmpty()
-            val autoExpand = searchText.isNotBlank() || selectedFilter != PantryTableFilter.ALL
+            val autoExpand = selectedFilter != PantryTableFilter.ALL
             val expanded = expandedCategories[category] ?: autoExpand
             val showAllItems = showAllItemsByCategory[category] ?: false
 
             PantryCategoryTable(
                 category = category,
                 products = categoryItems,
+                showLocation = location == "Tümü",
                 expanded = expanded && categoryItems.isNotEmpty(),
                 showAllItems = showAllItems,
                 onToggleExpanded = {
@@ -462,6 +403,7 @@ private fun PantrySummaryValue(
 private fun PantryCategoryTable(
     category: PantryMainCategory,
     products: List<ProductStock>,
+    showLocation: Boolean,
     expanded: Boolean,
     showAllItems: Boolean,
     onToggleExpanded: () -> Unit,
@@ -551,7 +493,7 @@ private fun PantryCategoryTable(
 
                 val visible = if (showAllItems) products else products.take(3)
                 visible.forEach { stock ->
-                    ProductRow(stock, onNewPurchase, onUseClick, onEditClick, onDeleteClick)
+                    key(stock.first.id) { ProductRow(stock, onNewPurchase, onUseClick, onEditClick, onDeleteClick, showLocation) }
                     HorizontalDivider(color = Color(0xFFF1DED1))
                 }
                 if (products.size > 3) {
@@ -565,69 +507,80 @@ private fun PantryCategoryTable(
 }
 
 @Composable
-private fun ProductRow(
+internal fun ProductRow(
     stock: ProductStock,
     onNewPurchase: (ProductStock) -> Unit,
     onUse: (ProductStock) -> Unit,
     onEdit: (Ingredient) -> Unit,
-    onDelete: (Ingredient) -> Unit
+    onDelete: (Ingredient) -> Unit,
+    showLocation: Boolean = false
 ) {
     val ink = Color(0xFF38231B)
     val accent = Color(0xFFAE400E)
-    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.fillMaxWidth().background(Color(0xFFFFEAD6), RoundedCornerShape(14.dp)).padding(14.dp)) {
-            Text(stock.first.name.replaceFirstChar { it.titlecase(java.util.Locale.forLanguageTag("tr")) },
-                fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, color = ink)
-            Text("${stock.first.storageLocation} · ${stock.batches.size} alış", color = Color(0xFF725D51), fontSize = 14.sp)
-            Text("Toplam ${stockAmount(stock.total)} ${stock.unit}", Modifier.padding(top = 6.dp),
-                fontSize = 17.sp, fontWeight = FontWeight.Bold, color = accent)
-            if (stock.available < stock.total) {
-                Text("Kullanılabilir ${stockAmount(stock.available)} ${stock.unit}", color = ink)
+    var open by remember(stock.first.id) { mutableStateOf(false) }
+    val nearest = stock.batches.firstOrNull { it.remainingQuantity > 0 } ?: stock.first
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
+        Row(Modifier.fillMaxWidth().semantics {
+            stateDescription = if (open) "Alışlar açık" else "Alışlar kapalı"
+        }.clickable(onClickLabel = if (open) "Alışları gizle" else "Alışları göster") { open = !open }
+            .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f)) {
+                if (showLocation) Text(stock.first.storageLocation, color = Color(0xFF725D51), fontSize = 12.sp, lineHeight = 15.sp)
+                Text(stock.first.name.replaceFirstChar { it.titlecase(java.util.Locale.forLanguageTag("tr")) },
+                    fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = ink)
+                Text("Toplam ${stockAmount(stock.total)} ${stock.unit}",
+                    fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = accent)
             }
+            StockDeadline(nearest)
+            Text(if (open) "▲" else "▼", fontSize = 12.sp, color = ink)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onUse(stock) }, enabled = stock.available > 0, modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(6.dp, 12.dp),
+                shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(5.dp, 6.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accent)) {
                 Text("Kullandım", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(onClick = { onNewPurchase(stock) }, modifier = Modifier.weight(1.3f),
-                shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(6.dp, 12.dp)) {
+                shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(5.dp, 6.dp)) {
                 Text("+ Yeni alış ekle", fontWeight = FontWeight.Bold, color = accent)
             }
         }
+        if (!open) return@Column
+        Text("${stock.first.storageLocation} · ${stock.batches.size} alış", color = ink, fontWeight = FontWeight.SemiBold)
+        if (stock.available < stock.total) Text("Kullanılabilir ${stockAmount(stock.available)} ${stock.unit}", color = accent)
         stock.batches.forEach { item ->
-            val days = expirationDaysLeft(item.expirationDate)
-            val status = when {
-                item.remainingQuantity <= 0 -> "Tükendi"
-                days == null -> "Tarih belirtilmedi"
-                days < 0 -> "${-days} gün geçti"
-                days == 0L -> "Bugün"
-                else -> "$days gün kaldı"
-            }
-            val tint = when {
-                item.remainingQuantity <= 0 || days == null -> Color.Gray
-                days <= 0 -> Color(0xFFAD241D)
-                days <= 2 -> accent
-                days <= 5 -> Color(0xFF856100)
-                else -> Color(0xFF38651E)
-            }
+            Spacer(Modifier.height(6.dp))
             Column(Modifier.fillMaxWidth().background(Color(0xFFFFFAF5), RoundedCornerShape(12.dp)).padding(12.dp)) {
-                Surface(shape = RoundedCornerShape(8.dp), color = tint.copy(alpha = 0.10f)) {
-                    Text(status, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        color = tint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                }
+                StockDeadline(item)
                 PurchaseDetail("Alış tarihi", item.purchaseDate.ifBlank { "Belirtilmedi" })
                 PurchaseDetail(item.dateType, item.expirationDate.ifBlank { "Belirtilmedi" })
                 PurchaseDetail("Kalan", "${stockAmount(item.remainingQuantity)} / ${stockAmount(item.initialQuantity)} ${item.unit}")
                 LinearProgressIndicator(progress = { stockPercent(item) / 100f },
-                    modifier = Modifier.fillMaxWidth().padding(top = 9.dp), color = tint, trackColor = Color(0xFFEDE4DC))
+                    modifier = Modifier.fillMaxWidth().padding(top = 9.dp), color = accent, trackColor = Color(0xFFEDE4DC))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { onEdit(item) }) { Text("Düzenle", color = ink) }
                     TextButton(onClick = { onDelete(item) }) { Text("Sil", color = Color(0xFFAD241D)) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StockDeadline(item: Ingredient) {
+    val days = expirationDaysLeft(item.expirationDate)
+    val (status, tint) = when {
+        item.remainingQuantity <= 0 -> "Tükendi" to Color.DarkGray
+        days == null -> "Tarih yok" to Color.DarkGray
+        days < 0 -> "${-days} gün geçti" to Color(0xFFAD241D)
+        days == 0L -> "Bugün" to Color(0xFFAD241D)
+        days <= 5 -> "$days gün kaldı" to Color(0xFF995000)
+        else -> "$days gün kaldı" to Color(0xFF38651E)
+    }
+    Surface(shape = RoundedCornerShape(8.dp), color = tint.copy(alpha = 0.10f)) {
+        Text(status, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            color = tint, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
 
