@@ -79,7 +79,8 @@ class PantryDashboardTest {
                 androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
             ) {
                 com.smartpantry.chef.ui.screens.pantry.PantryInventoryTable(
-                    ingredients = purchases, location = "Buzdolabı", showEmptyCategories = false,
+                    ingredients = purchases + milk.copy(id = 3, name = "Yoğurt", expirationDate = "01.01.2000"),
+                    location = "Buzdolabı", showEmptyCategories = false,
                     onAddCategory = {}, onNewPurchase = { repeat.value = it }, onUseClick = { selected = it }, onEditClick = {}, onDeleteClick = {})
             }
             repeat.value?.let { stock ->
@@ -87,7 +88,14 @@ class PantryDashboardTest {
             }
         } }
         compose.onNodeWithText("Toplam 3 Litre").assertDoesNotExist()
-        compose.onNode(hasText("🥛 Süt Ürünleri") and hasText("⏰ 1")).assertExists()
+        compose.onNode(hasText("!  1") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Yoğurt").assertExists()
+        compose.onNodeWithText("Süt").assertDoesNotExist()
+        compose.onNodeWithText("Kapat").performClick()
+        compose.onNode(hasText("⏰ 1") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Toplam 2 Litre").assertExists()
+        compose.onNodeWithText("Yoğurt").assertDoesNotExist()
+        compose.onNodeWithText("Kapat").performClick()
         compose.onNodeWithText("🥛 Süt Ürünleri").performScrollTo().performClick()
         compose.onNodeWithText("Kapat").performClick()
         compose.onNodeWithText("Toplam 3 Litre").assertDoesNotExist()
@@ -101,9 +109,9 @@ class PantryDashboardTest {
         }
         compose.onNodeWithText("Süt").performScrollTo().performClick()
         compose.onNodeWithText("01.01.2026", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Kullandım").performScrollTo().performClick()
+        compose.onNode(hasText("Kullandım") and isEnabled()).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(2, 1), selected?.usable?.map { it.id }) }
-        compose.onNodeWithText("+ Yeni alış ekle").performScrollTo().performClick()
+        compose.onAllNodesWithText("+ Yeni alış ekle").onLast().performScrollTo().performClick()
         compose.onNode(hasText("Alış tarihi") and hasSetTextAction()).performTextReplacement("03.01.2026")
         compose.onNodeWithText("Son kullanma tarihi").performTextReplacement("21.01.2099")
         compose.onNodeWithText("Miktar").performTextReplacement("1,5")

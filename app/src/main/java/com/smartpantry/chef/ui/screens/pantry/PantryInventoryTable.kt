@@ -53,6 +53,28 @@ import com.smartpantry.chef.data.Ingredient
 import com.smartpantry.chef.data.IngredientCategoryClassifier
 import com.smartpantry.chef.data.PantryMainCategory
 
+private enum class DateAlert(val title: String) {
+    UPCOMING("Tarihi yaklaşan"), EXPIRED("Tarihi geçen");
+
+    fun matches(item: Ingredient, today: LocalDate) = when (this) {
+        UPCOMING -> item.isUpcoming(today)
+        EXPIRED -> item.remainingQuantity > 0 && pantryDate(item.expirationDate)?.isBefore(today) == true
+    }
+}
+
+@Composable
+private fun AlertBadge(alert: DateAlert, count: Int, onClick: () -> Unit) {
+    val expired = alert == DateAlert.EXPIRED
+    Surface(onClick = onClick, shape = RoundedCornerShape(9.dp),
+        modifier = Modifier.semantics { stateDescription = "${alert.title} $count ürün" },
+        color = if (expired) Color(0xFFFFE1DF) else Color(0xFFFFE8CA)) {
+        Text(if (expired) "!  $count" else "⏰ $count",
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            color = if (expired) Color(0xFFAE1515) else Color(0xFF933900),
+            fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 private enum class PantryTableFilter {
     ALL,
     LOW_STOCK,
@@ -82,6 +104,7 @@ fun PantryInventoryTable(
         mutableStateOf(PantryTableFilter.ALL)
     }
 
+    var alert by remember(location, selectedFilter) { mutableStateOf<DateAlert?>(null) }
     var selected by remember(location, selectedFilter) { mutableStateOf<PantryMainCategory?>(null) }
     val classifiedItems =
         remember(ingredients) {
@@ -294,9 +317,9 @@ fun PantryInventoryTable(
                 pair.forEach { category ->
                     val entries = groupedItems[category].orEmpty()
                     val count = entries.size
-                    val upcoming = entries.count { product -> product.batches.any { it.isUpcoming(today) } }
+                    val alerts = DateAlert.entries.associateWith { type -> entries.count { p -> p.batches.any { type.matches(it, today) } } }.filterValues { it > 0 }
                     Surface(
-                        onClick = { if (count == 0) onAddCategory(category) else selected = category },
+                        onClick = { alert = null; if (count == 0) onAddCategory(category) else selected = category },
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         shape = RoundedCornerShape(16.dp),
                         color = Color.White,
@@ -306,15 +329,11 @@ fun PantryInventoryTable(
                             Text("${category.emoji} ${category.title}", color = Color(0xFF38231B),
                                 fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(if (count == 0) "0 ürün  + Ekle" else "$count ürün  ›",
-                                    fontSize = 14.sp, color = if (count == 0) Color(0xFF765F53) else Color(0xFFAE400E))
-                                if (upcoming > 0) {
-                                    Text("⏰ $upcoming", Modifier.background(Color(0xFFFFE8CA), RoundedCornerShape(8.dp))
-                                        .semantics { stateDescription = "$upcoming ürünün tarihi yaklaşıyor" }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                        color = Color(0xFF933900), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (count == 0) "0 ürün  + Ekle" else "$count ürün  ›",
+                                fontSize = 14.sp, color = if (count == 0) Color(0xFF765F53) else Color(0xFFAE400E))
+                            if (alerts.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                alerts.forEach { (type, number) ->
+                                    AlertBadge(type, number) { alert = type; selected = category }
                                 }
                             }
                         }
@@ -325,7 +344,11 @@ fun PantryInventoryTable(
             Spacer(Modifier.height(10.dp))
         }
         selected?.let { category ->
-            val products = groupedItems[category].orEmpty()
+            val filter = alert
+            val products = groupedItems[category].orEmpty().mapNotNull { stock ->
+                val matching = stock.batches.filter { filter == null || filter.matches(it, today) }
+                if (matching.isEmpty()) null else stock to if (filter == null) stock else ProductStock(matching)
+            }
             Dialog(onDismissRequest = { selected = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
                 Surface(Modifier.fillMaxWidth().padding(16.dp).heightIn(max = 570.dp),
                     shape = RoundedCornerShape(22.dp), color = Color(0xFFFFF8F2)) {
@@ -336,19 +359,19 @@ fun PantryInventoryTable(
                                 color = Color(0xFF38231B))
                             TextButton(onClick = { selected = null }) { Text("Kapat") }
                         }
-                        Text("$location · ${products.size} ürün", Modifier.padding(start = 16.dp, bottom = 8.dp),
+                        Text(listOfNotNull(location, filter?.title, "${products.size} ürün").joinToString(" · "), Modifier.padding(start = 16.dp, bottom = 8.dp),
                             color = Color(0xFF765F53))
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            products.forEach { stock ->
+                            products.forEach { (original, stock) ->
                                 key(stock.first.id) {
                                     Surface(shape = RoundedCornerShape(14.dp), color = Color.White) {
-                                        ProductRow(stock, onNewPurchase, onUseClick, onEditClick, onDeleteClick, location == "Tümü")
+                                        ProductRow(stock, { onNewPurchase(original) }, { onUseClick(original) }, onEditClick, onDeleteClick, location == "Tümü")
                                     }
                                 }
                             }
                         }
-                        TextButton(onClick = { selected = null; onAddCategory(category) }, modifier = Modifier.fillMaxWidth()) {
+                        if (filter == null) TextButton(onClick = { selected = null; onAddCategory(category) }, modifier = Modifier.fillMaxWidth()) {
                             Text("+ Ürün ekle", color = Color(0xFFAE400E), fontWeight = FontWeight.Bold)
                         }
                     }
