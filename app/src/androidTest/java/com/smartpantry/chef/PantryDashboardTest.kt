@@ -42,12 +42,26 @@ class PantryDashboardTest {
         } finally { db.close() }
     }
 
+    @Test fun fullCatalogKeepsFreezerForOlives() {
+        compose.setContent { MaterialTheme {
+            com.smartpantry.chef.ui.screens.PantryStockScreen({}, {}, {}, {}, {}, initialLocation = "Dondurucu")
+        } }
+        compose.onNodeWithText("+ Tüm katalogdan ekle").performScrollTo().performClick()
+        compose.onNodeWithText("Yiyecek ara").performTextInput("zeytin")
+        compose.onNode(hasScrollToIndexAction() and hasScrollAction() and
+            SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+        ).performScrollToNode(hasText("yeşil zeytin"))
+        compose.onNodeWithText("yeşil zeytin").performClick()
+        compose.onNodeWithText("Malzeme Adı").assertTextContains("yeşil zeytin")
+        compose.onNodeWithText("Saklama konumu").assertTextContains("Dondurucu")
+    }
+
     @Test fun emptyStockShowsCatalogGroupsAndOpensRedMeat() {
         compose.setContent { MaterialTheme {
             com.smartpantry.chef.ui.screens.PantryStockScreen({}, {}, {}, {}, {}, initialLocation = "Dondurucu")
         } }
-        compose.onNodeWithText("🧀 Peynirler").assertExists()
-        compose.onNodeWithText("🫒 Zeytinler").assertExists()
+        compose.onNodeWithText("🧀 Peynirler").assertDoesNotExist()
+        compose.onNodeWithText("🫒 Zeytinler").assertDoesNotExist()
         compose.onNodeWithText("🥩 Kırmızı Et").performScrollTo().performClick()
         compose.onNodeWithText("Yiyecek ara").performTextInput("kıy")
         compose.onNodeWithText("kıyma").performClick()

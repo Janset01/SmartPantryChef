@@ -152,6 +152,7 @@ fun PantryStockScreen(
         mutableStateOf("")
     }
     val stockScroll = rememberScrollState()
+    var fullCatalog by remember { mutableStateOf(false) }
     var categoryToAdd by remember { mutableStateOf<PantryMainCategory?>(null) }
     var showManualForm by remember { mutableStateOf(startManual) }
     var dateFilter by remember { mutableStateOf("Tümü") }
@@ -631,8 +632,15 @@ fun PantryStockScreen(
             modifier = Modifier.height(14.dp)
         )
 
-        categoryToAdd?.let { category ->
-            FoodCatalogDialog(initialCategory = category, onDismiss = { categoryToAdd = null }) { food ->
+        if (!showManualForm) {
+            TextButton(onClick = { fullCatalog = true }) { Text("+ Tüm katalogdan ekle") }
+        }
+        if (fullCatalog || categoryToAdd != null) {
+            FoodCatalogDialog(initialCategory = categoryToAdd, onDismiss = {
+                fullCatalog = false
+                categoryToAdd = null
+            }) { food ->
+                fullCatalog = false
                 name = food
                 storage = locationFilter.takeUnless { it == "Tümü" }
                     ?: com.smartpantry.chef.data.suggestedStorage(food)
@@ -643,6 +651,7 @@ fun PantryStockScreen(
         }
 
         PantryInventoryTable(
+            location = locationFilter,
             showEmptyCategories = dateFilter == "Tümü" && !showManualForm,
             onAddCategory = { categoryToAdd = it },
             ingredients = ingredients.filter { locationFilter == "Tümü" || it.storageLocation == locationFilter }.filter {

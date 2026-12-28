@@ -1,0 +1,25 @@
+package com.smartpantry.chef.ui.screens
+
+import com.smartpantry.chef.data.PantryMainCategory.*
+import com.smartpantry.chef.data.storageLocations
+import com.smartpantry.chef.ui.screens.pantry.stockCategories
+import org.junit.Assert.*
+import org.junit.Test
+
+class StockCategoriesTest {
+    @Test fun eachLocationShowsOnlyItsDefaultsAndActualStock() {
+        val all = stockCategories("Tümü", emptySet(), true)
+        assertEquals(20, all.size)
+        for (place in storageLocations) {
+            val defaults = stockCategories(place, emptySet(), true)
+            assertTrue(defaults.size in 1 until all.size)
+            val stocked = setOf(OTHER, CHEESE, OLIVES, RED_MEAT)
+            assertEquals(defaults.toSet() + stocked, stockCategories(place, stocked, true).toSet())
+            assertEquals(stocked, stockCategories(place, stocked, false).toSet())
+        }
+        assertTrue(CHEESE in stockCategories("Buzdolabı", emptySet(), true))
+        assertTrue(VEGETABLES in stockCategories("Dondurucu", emptySet(), true))
+        assertTrue(DRIED in stockCategories("Kiler", emptySet(), true))
+        assertTrue(SPICES_SAUCES_OILS in stockCategories("Baharatlık", emptySet(), true))
+    }
+}

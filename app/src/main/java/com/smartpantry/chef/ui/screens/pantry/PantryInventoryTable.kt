@@ -60,6 +60,7 @@ private data class PantryTableItem(
 @Composable
 fun PantryInventoryTable(
     ingredients: List<Ingredient>,
+    location: String,
     showEmptyCategories: Boolean,
     onAddCategory: (PantryMainCategory) -> Unit,
     onUseClick: (Ingredient) -> Unit,
@@ -386,75 +387,32 @@ fun PantryInventoryTable(
         // KATEGORİLER
         // -------------------------------------------------------------
 
-        IngredientCategoryClassifier
-            .groupedCategoryOrder()
-            .forEach { category ->
+        stockCategories(location, groupedItems.keys, browsing).forEach { category ->
+            val categoryItems = groupedItems[category].orEmpty()
+            val autoExpand = searchText.isNotBlank() || selectedFilter != PantryTableFilter.ALL
+            val expanded = expandedCategories[category] ?: autoExpand
+            val showAllItems = showAllItemsByCategory[category] ?: false
 
-                val categoryItems =
-                    groupedItems[category]
-                        .orEmpty()
-
-                if (
-                    categoryItems.isNotEmpty() || (browsing && category != PantryMainCategory.OTHER)
-                ) {
-
-                    val autoExpand =
-                        searchText.isNotBlank() ||
-                                selectedFilter !=
-                                PantryTableFilter.ALL
-
-                    val expanded =
-                        expandedCategories[
-                            category
-                        ] ?: autoExpand
-
-                    val showAllItems =
-                        showAllItemsByCategory[
-                            category
-                        ] ?: false
-
-                    PantryCategoryTable(
-                        category = category,
-                        items = categoryItems,
-                        expanded = expanded && categoryItems.isNotEmpty(),
-                        showAllItems = showAllItems,
-                        onToggleExpanded = toggle@{
-                            if (categoryItems.isEmpty()) {
-                                onAddCategory(category)
-                                return@toggle
-                            }
-                            val newExpanded =
-                                !expanded
-
-                            expandedCategories[
-                                category
-                            ] = newExpanded
-
-                            if (!newExpanded) {
-                                showAllItemsByCategory[
-                                    category
-                                ] = false
-                            }
-                        },
-                        onToggleShowAll = {
-                            showAllItemsByCategory[
-                                category
-                            ] = !showAllItems
-                        },
-                        onUseClick = onUseClick,
-                        onEditClick = onEditClick,
-                        onDeleteClick =
-                            onDeleteClick
-                    )
-
-                    Spacer(
-                        modifier =
-                            Modifier.height(
-                                12.dp
-                            )
-                    )
-                }
-            }
+            PantryCategoryTable(
+                category = category,
+                items = categoryItems,
+                expanded = expanded && categoryItems.isNotEmpty(),
+                showAllItems = showAllItems,
+                onToggleExpanded = {
+                    if (categoryItems.isEmpty()) {
+                        onAddCategory(category)
+                    } else {
+                        expandedCategories[category] = !expanded
+                        if (expanded) showAllItemsByCategory[category] = false
+                    }
+                },
+                onToggleShowAll = { showAllItemsByCategory[category] = !showAllItems },
+                onUseClick = onUseClick,
+                onEditClick = onEditClick,
+                onDeleteClick = onDeleteClick
+            )
+            Spacer(Modifier.height(12.dp))
+        }
     }
 }
 
