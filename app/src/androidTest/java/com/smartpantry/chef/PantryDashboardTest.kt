@@ -64,6 +64,10 @@ class PantryDashboardTest {
         compose.onNodeWithText("Alışverişe ürün ekle").assertExists()
         compose.onNodeWithText("Vazgeç").performClick()
         compose.onNodeWithText("Özet", substring = false).performClick()
-        compose.onNodeWithText("Elimdekilerle ne yapabilirim?").assertExists()
+        compose.onNodeWithText("Bugün ne pişirsem?").assertExists()
+        compose.onNodeWithText("Stoklarım").assertExists()
+        compose.onNodeWithText("Ortak Mutfak").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Haftalık Plan").performScrollTo().performClick()
+        compose.onNodeWithText("Haftalık Yemek Planım").assertExists()
     }
 }
