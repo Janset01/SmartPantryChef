@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.smartpantry.chef.data.AppDatabase
 import com.smartpantry.chef.data.Ingredient
+import com.smartpantry.chef.data.PantryMainCategory
 import com.smartpantry.chef.data.processIngredientExpirations
 import com.smartpantry.chef.data.scheduleExpirationChecks
 import com.smartpantry.chef.ui.screens.pantry.DeleteIngredientDialog
@@ -150,6 +151,8 @@ fun PantryStockScreen(
     var expirationDate by remember {
         mutableStateOf("")
     }
+    val stockScroll = rememberScrollState()
+    var categoryToAdd by remember { mutableStateOf<PantryMainCategory?>(null) }
     var showManualForm by remember { mutableStateOf(startManual) }
     var dateFilter by remember { mutableStateOf("Tümü") }
     var locationFilter by remember { mutableStateOf(initialLocation) }
@@ -283,9 +286,7 @@ fun PantryStockScreen(
             .background(
                 pantryCream
             )
-            .verticalScroll(
-                rememberScrollState()
-            )
+            .verticalScroll(stockScroll)
             .padding(20.dp)
     ) {
 
@@ -630,7 +631,20 @@ fun PantryStockScreen(
             modifier = Modifier.height(14.dp)
         )
 
+        categoryToAdd?.let { category ->
+            FoodCatalogDialog(initialCategory = category, onDismiss = { categoryToAdd = null }) { food ->
+                name = food
+                storage = locationFilter.takeUnless { it == "Tümü" }
+                    ?: com.smartpantry.chef.data.suggestedStorage(food)
+                showManualForm = true
+                categoryToAdd = null
+                scope.launch { stockScroll.scrollTo(0) }
+            }
+        }
+
         PantryInventoryTable(
+            showEmptyCategories = dateFilter == "Tümü" && !showManualForm,
+            onAddCategory = { categoryToAdd = it },
             ingredients = ingredients.filter { locationFilter == "Tümü" || it.storageLocation == locationFilter }.filter {
                 val date = com.smartpantry.chef.data.pantryDate(it.expirationDate)
                 when (dateFilter) {

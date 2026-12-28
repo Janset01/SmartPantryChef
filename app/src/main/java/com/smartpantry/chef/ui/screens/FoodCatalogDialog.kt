@@ -15,20 +15,21 @@ import com.smartpantry.chef.data.IngredientCategoryClassifier
 import com.smartpantry.chef.data.PantryMainCategory
 
 @Composable
-internal fun FoodCatalogDialog(onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+internal fun FoodCatalogDialog(initialCategory: PantryMainCategory? = null, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf<PantryMainCategory?>(null) }
+    var category by rememberSaveable { mutableStateOf(initialCategory) }
     val categories = remember { IngredientCategoryClassifier.groupedCategoryOrder() - PantryMainCategory.OTHER }
     val foods = remember(query, category) { IngredientCategoryClassifier.searchFoods(query, category) }
     val state = rememberLazyListState()
+    val chips = rememberLazyListState(initialFirstVisibleItemIndex = categories.indexOf(initialCategory) + 1)
     LaunchedEffect(query, category) { state.scrollToItem(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Gıda kataloğu") },
+        title = { Text(category?.title ?: "Gıda kataloğu") },
         text = {
             Column {
                 OutlinedTextField(query, { query = it }, label = { Text("Yiyecek ara") }, singleLine = true)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyRow(state = chips, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item { FilterChip(category == null, { category = null }, { Text("Tümü") }) }
                     items(categories) { group ->
                         FilterChip(category == group, { category = if (category == group) null else group },

@@ -19,6 +19,8 @@ enum class PantryMainCategory(val title: String, val emoji: String, val order: I
     VEGETABLES("Sebze & Yeşillik", "🥬", 1),
     FRUITS("Meyveler", "🍎", 2),
     DAIRY_BREAKFAST("Süt & Kahvaltılık", "🥛", 3),
+    CHEESE("Peynirler", "🧀", 3),
+    OLIVES("Zeytinler", "🫒", 3),
     RED_MEAT("Kırmızı Et", "🥩", 4),
     POULTRY("Tavuk & Hindi", "🍗", 5),
     FISH_SEAFOOD("Balık & Deniz Ürünleri", "🐟", 6),
@@ -33,7 +35,7 @@ enum class PantryMainCategory(val title: String, val emoji: String, val order: I
     READY_MEALS("Hazır Gıda", "🍱", 15),
     DRIED("Kurutulmuş Gıdalar", "🍇", 16),
     NUTS("Kuruyemiş & Tohum", "🥜", 17),
-    COOKED("Pişmiş Yemekler", "🍲", 18),
+    COOKED("Pişmiş Yemekler & Ev Hazırlıkları", "🍲", 18),
     OTHER("Diğer", "📦", 99);
 }
 
@@ -60,12 +62,12 @@ object IngredientCategoryClassifier {
             add(PantryMainCategory.FRUITS, "Diğer Meyve", "üzüm", "nar", "incir", "kavun", "karpuz", "hurma", "trabzon hurması")
             add(PantryMainCategory.DAIRY_BREAKFAST, "Süt", "süt", "tam yağlı süt", "yarım yağlı süt", "laktozsuz süt", "keçi sütü", "manda sütü")
             add(PantryMainCategory.DAIRY_BREAKFAST, "Yoğurt & Fermente", "yoğurt", "süzme yoğurt", "ayran", "kefir")
-            add(PantryMainCategory.DAIRY_BREAKFAST, "Peynir", "beyaz peynir", "kaşar peyniri", "tost peyniri", "lor peyniri", "labne", "krem peynir", "tulum peyniri", "ezine peyniri", "mozzarella", "parmesan", "cheddar", "hellim", "rokfor", "gouda")
+            add(PantryMainCategory.CHEESE, "Peynir", "beyaz peynir", "kaşar peyniri", "tost peyniri", "lor peyniri", "labne", "krem peynir", "tulum peyniri", "ezine peyniri", "mozzarella", "parmesan", "cheddar", "hellim", "rokfor", "gouda")
             add(PantryMainCategory.DAIRY_BREAKFAST, "Yumurta", "yumurta", "tavuk yumurtası", "bıldırcın yumurtası")
             add(PantryMainCategory.DAIRY_BREAKFAST, "Yağ & Krema", "tereyağı", "kaymak", "krema", "çırpma kreması")
             add(PantryMainCategory.DAIRY_BREAKFAST, "Bitkisel Alternatif", "badem sütü", "yulaf sütü", "soya sütü", "hindistan cevizi sütü")
-            add(PantryMainCategory.DAIRY_BREAKFAST, "Zeytin", "zeytin", "siyah zeytin", "yeşil zeytin", "çizik zeytin", "sele zeytini", "kırma zeytin")
-            add(PantryMainCategory.DAIRY_BREAKFAST, "Peynir", "peynir", "kaşar", "lor", "çökelek", "örgü peyniri", "dil peyniri", "çerkez peyniri", "eski kaşar", "mihaliç peyniri")
+            add(PantryMainCategory.OLIVES, "Zeytin", "zeytin", "siyah zeytin", "yeşil zeytin", "çizik zeytin", "sele zeytini", "kırma zeytin")
+            add(PantryMainCategory.CHEESE, "Peynir", "peynir", "kaşar", "lor", "çökelek", "örgü peyniri", "dil peyniri", "çerkez peyniri", "eski kaşar", "mihaliç peyniri")
             add(PantryMainCategory.VEGETABLES, "Diğer Sebze", "taze bezelye", "taze bakla", "taze börülce", "biber", "yeşil biber", "kırmızı biber", "bal kabağı", "lahana", "kereviz", "turp", "soğan")
             add(PantryMainCategory.VEGETABLES, "Yapraklı", "kuzu kulağı", "cibes", "reyhan", "taze nane", "taze kekik", "asma yaprağı", "deniz börülcesi")
             add(PantryMainCategory.VEGETABLES, "Dondurulmuş", "dondurulmuş taze fasulye", "dondurulmuş patates", "dondurulmuş bamya", "dondurulmuş enginar", "dondurulmuş biber", "dondurulmuş karnabahar")

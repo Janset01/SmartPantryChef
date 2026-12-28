@@ -60,6 +60,8 @@ private data class PantryTableItem(
 @Composable
 fun PantryInventoryTable(
     ingredients: List<Ingredient>,
+    showEmptyCategories: Boolean,
+    onAddCategory: (PantryMainCategory) -> Unit,
     onUseClick: (Ingredient) -> Unit,
     onEditClick: (Ingredient) -> Unit,
     onDeleteClick: (Ingredient) -> Unit
@@ -353,7 +355,8 @@ fun PantryInventoryTable(
                 Modifier.height(8.dp)
         )
 
-        if (filteredItems.isEmpty()) {
+        val browsing = showEmptyCategories && selectedFilter == PantryTableFilter.ALL && searchText.isBlank()
+        if (!browsing && filteredItems.isEmpty()) {
 
             Card(
                 modifier =
@@ -368,16 +371,7 @@ fun PantryInventoryTable(
             ) {
 
                 Text(
-                    text =
-                        if (
-                            searchText.isNotBlank() ||
-                            selectedFilter !=
-                            PantryTableFilter.ALL
-                        ) {
-                            "Bu arama/filtre için ürün bulunamadı."
-                        } else {
-                            "Henüz buzdolabında malzeme yok."
-                        },
+                    text = "Bu arama/filtre için ürün bulunamadı.",
                     modifier =
                         Modifier.padding(18.dp),
                     color =
@@ -401,7 +395,7 @@ fun PantryInventoryTable(
                         .orEmpty()
 
                 if (
-                    categoryItems.isNotEmpty()
+                    categoryItems.isNotEmpty() || (browsing && category != PantryMainCategory.OTHER)
                 ) {
 
                     val autoExpand =
@@ -422,9 +416,13 @@ fun PantryInventoryTable(
                     PantryCategoryTable(
                         category = category,
                         items = categoryItems,
-                        expanded = expanded,
+                        expanded = expanded && categoryItems.isNotEmpty(),
                         showAllItems = showAllItems,
-                        onToggleExpanded = {
+                        onToggleExpanded = toggle@{
+                            if (categoryItems.isEmpty()) {
+                                onAddCategory(category)
+                                return@toggle
+                            }
                             val newExpanded =
                                 !expanded
 
@@ -565,7 +563,7 @@ private fun PantryCategoryTable(
 
                     Text(
                         text =
-                            "${items.size} ürün  " +
+                            if (items.isEmpty()) "0 ürün  + Ekle" else "${items.size} ürün  " +
                                     if (expanded) {
                                         "▲"
                                     } else {

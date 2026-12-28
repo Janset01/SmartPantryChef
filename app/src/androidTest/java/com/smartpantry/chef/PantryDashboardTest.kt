@@ -42,6 +42,19 @@ class PantryDashboardTest {
         } finally { db.close() }
     }
 
+    @Test fun emptyStockShowsCatalogGroupsAndOpensRedMeat() {
+        compose.setContent { MaterialTheme {
+            com.smartpantry.chef.ui.screens.PantryStockScreen({}, {}, {}, {}, {}, initialLocation = "Dondurucu")
+        } }
+        compose.onNodeWithText("🧀 Peynirler").assertExists()
+        compose.onNodeWithText("🫒 Zeytinler").assertExists()
+        compose.onNodeWithText("🥩 Kırmızı Et").performScrollTo().performClick()
+        compose.onNodeWithText("Yiyecek ara").performTextInput("kıy")
+        compose.onNodeWithText("kıyma").performClick()
+        compose.onNodeWithText("Malzeme Adı").assertTextContains("kıyma")
+        compose.onNodeWithText("Saklama konumu").assertTextContains("Dondurucu")
+    }
+
     @Test fun overviewRoutesAllFourEntryMethodsAndTabs() {
         var receipt = 0; var barcode = 0; var packaging = 0
         compose.setContent { MaterialTheme {
