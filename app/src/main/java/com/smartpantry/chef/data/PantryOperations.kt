@@ -113,6 +113,20 @@ class PantryRepository(private val db: AppDatabase) {
         true
     }
 
+    suspend fun handleExpired(stock: ProductStock, discard: Boolean, replace: Boolean): Boolean = db.withTransaction {
+        require(discard || replace)
+        val rows = db.ingredientDao().getAllIngredients().associateBy { it.id }
+        val today = LocalDate.now()
+        if (stock.batches.any { rows[it.id] != it || it.remainingQuantity <= 0 ||
+                pantryDate(it.expirationDate)?.isBefore(today) != true }) return@withTransaction false
+        if (replace) addShopping(stock.first.name, stock.total, stock.unit, minimum = true)
+        if (discard) {
+            stock.batches.forEach { db.ingredientDao().updateIngredient(it.copy(remainingQuantity = 0.0)) }
+            record("${stock.first.name} çöpe atıldı • ${stock.total} ${stock.unit} • ${stock.first.storageLocation}")
+        }
+        true
+    }
+
     suspend fun addShopping(name: String, quantity: Double, unit: String, minimum: Boolean = false) = db.withTransaction {
         require(quantity.isFinite() && quantity > 0 && name.isNotBlank())
         val old = db.shoppingItemDao().getAllShoppingItems().firstOrNull {

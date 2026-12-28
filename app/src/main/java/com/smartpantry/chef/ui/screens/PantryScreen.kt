@@ -283,8 +283,61 @@ fun PantryStockScreen(
     // ANA EKRAN
     // ------------------------------------------------
 
+    var discardStock by remember { mutableStateOf<ProductStock?>(null) }
+    var processingExpired by remember { mutableStateOf(false) }
+    fun processExpired(stock: ProductStock, discard: Boolean, replace: Boolean) {
+        if (processingExpired) return
+        processingExpired = true
+        scope.launch {
+            try {
+                val updated = com.smartpantry.chef.data.PantryRepository(database).handleExpired(stock, discard, replace)
+                ingredients = ingredientDao.getAllIngredients()
+                discardStock = null
+                val message = when {
+                    !updated -> "Stok değişti. Miktarı kontrol et."
+                    discard && replace -> "Çöpe atıldı ve alışveriş listesine eklendi"
+                    discard -> "Çöpe atıldı"
+                    else -> "Alışveriş listesine eklendi"
+                }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Toast.makeText(context, "İşlem tamamlanamadı. Tekrar dene.", Toast.LENGTH_SHORT).show()
+            } finally {
+                processingExpired = false
+            }
+        }
+    }
+    val onExpired: (ProductStock, Boolean) -> Unit = { stock, discard ->
+        if (discard) discardStock = stock else processExpired(stock, false, true)
+    }
+    discardStock?.let { stock ->
+        var replace by remember(stock) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { if (!processingExpired) discardStock = null },
+            title = { Text("Çöpe attığını onayla") },
+            text = {
+                Column {
+                    Text("${stock.first.name} · ${stock.first.storageLocation}", fontWeight = FontWeight.Bold)
+                    Text("Tarihi geçen ${stock.batches.size} alıştan toplam ${stockAmount(stock.total)} ${stock.unit} stoktan düşülecek.")
+                    Row(Modifier.clickable(enabled = !processingExpired) { replace = !replace },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = replace, onCheckedChange = null,
+                            modifier = Modifier.padding(12.dp))
+                        Text("Alışveriş listesine de ekle")
+                    }
+                }
+            },
+            confirmButton = { Button(enabled = !processingExpired, onClick = { processExpired(stock, true, replace) }) {
+                Text("Onayla")
+            } },
+            dismissButton = { TextButton(enabled = !processingExpired, onClick = { discardStock = null }) { Text("İptal") } }
+        )
+    }
+
     com.smartpantry.chef.ui.screens.pantry.StockSearch(
-        ingredients, enabled = !showManualForm, onNewPurchase = { repeatPurchase = it },
+        ingredients, enabled = !showManualForm, onExpired = onExpired, onNewPurchase = { repeatPurchase = it },
         onUse = { ingredientToUse = it }, onEdit = { ingredientToEdit = it }, onDelete = { ingredientToDelete = it }
     ) {
     Column(
@@ -655,6 +708,7 @@ fun PantryStockScreen(
         }
 
         PantryInventoryTable(
+            onExpired = onExpired,
             allBatches = ingredients,
             location = locationFilter,
             showEmptyCategories = dateFilter == "Tümü" && !showManualForm,

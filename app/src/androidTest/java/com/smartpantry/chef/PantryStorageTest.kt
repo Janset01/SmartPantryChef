@@ -33,6 +33,26 @@ class PantryStorageTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun expiredReplacementAndDiscardLeaveFreshStockIntact() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val repo = PantryRepository(db)
+            val old = Ingredient(name = "Süt", initialQuantity = 2.0, remainingQuantity = 1.5,
+                unit = "Litre", expirationDate = "01.01.2000")
+            repo.add(old, "old")
+            repo.add(old.copy(expirationDate = "01.01.2099"), "fresh")
+            val items = db.ingredientDao().getAllIngredients()
+            val expired = ProductStock(items.filter { it.expirationDate == old.expirationDate })
+            assertTrue(repo.handleExpired(expired, false, true))
+            assertEquals(items, db.ingredientDao().getAllIngredients())
+            assertFalse(repo.handleExpired(groupStock(items).single(), true, true))
+            assertTrue(repo.handleExpired(expired, true, true))
+            assertFalse(repo.handleExpired(expired, true, true))
+            assertEquals(1.5, db.shoppingItemDao().getAllShoppingItems().single().quantity, 0.0)
+            assertEquals(1.5, db.ingredientDao().getAllIngredients().single { it.remainingQuantity > 0 }.remainingQuantity, 0.0)
+        } finally { db.close() }
+    }
+
     @Test fun repeatPurchaseKeepsIdenticalDatesSeparate() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         try {

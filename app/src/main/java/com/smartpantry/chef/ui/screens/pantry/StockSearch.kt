@@ -39,6 +39,7 @@ internal fun StockSearch(
     onUse: (ProductStock) -> Unit,
     onEdit: (Ingredient) -> Unit,
     onDelete: (Ingredient) -> Unit,
+    onExpired: (ProductStock, Boolean) -> Unit,
     content: @Composable () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -70,7 +71,7 @@ internal fun StockSearch(
                         Column {
                             Text(stock.first.storageLocation, Modifier.padding(start = 12.dp, top = 8.dp),
                                 color = Color(0xFF725D51), fontSize = 13.sp)
-                            ProductRow(stock, onNewPurchase, onUse, onEdit, onDelete)
+                            ProductRow(stock, onNewPurchase, onUse, onEdit, onDelete, onExpired)
                         }
                     }
                 }

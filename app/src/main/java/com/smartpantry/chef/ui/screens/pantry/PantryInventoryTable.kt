@@ -97,6 +97,7 @@ fun PantryInventoryTable(
     onNewPurchase: (ProductStock) -> Unit,
     onUseClick: (ProductStock) -> Unit,
     onEditClick: (Ingredient) -> Unit,
+    onExpired: (ProductStock, Boolean) -> Unit,
     onDeleteClick: (Ingredient) -> Unit
 ) {
 
@@ -366,7 +367,7 @@ fun PantryInventoryTable(
                             products.forEach { (original, stock) ->
                                 key(stock.first.id) {
                                     Surface(shape = RoundedCornerShape(14.dp), color = Color.White) {
-                                        ProductRow(stock, { onNewPurchase(original) }, { onUseClick(original) }, onEditClick, onDeleteClick, location == "Tümü")
+                                        ProductRow(stock, { onNewPurchase(original) }, { onUseClick(original) }, onEditClick, onDeleteClick, onExpired, location == "Tümü")
                                     }
                                 }
                             }
@@ -423,11 +424,15 @@ internal fun ProductRow(
     onUse: (ProductStock) -> Unit,
     onEdit: (Ingredient) -> Unit,
     onDelete: (Ingredient) -> Unit,
+    onExpired: (ProductStock, Boolean) -> Unit,
     showLocation: Boolean = false
 ) {
     val ink = Color(0xFF38231B)
     val accent = Color(0xFFAE400E)
     var open by remember(stock.first.id) { mutableStateOf(false) }
+    val today = LocalDate.now()
+    val expired = stock.batches.filter { DateAlert.EXPIRED.matches(it, today) }
+    val expiredOnly = expired.isNotEmpty() && stock.available == 0.0
     val nearest = stock.batches.firstOrNull { it.remainingQuantity > 0 } ?: stock.first
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
         Row(Modifier.fillMaxWidth().semantics {
@@ -446,7 +451,9 @@ internal fun ProductRow(
             Text(if (open) "▲" else "▼", fontSize = 12.sp, color = ink)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(onClick = { onUse(stock) }, enabled = stock.available > 0,
+            if (expiredOnly) {
+                DiscardButton { onExpired(ProductStock(expired), true) }
+            } else Surface(onClick = { onUse(stock) }, enabled = stock.available > 0,
                 shape = RoundedCornerShape(10.dp), color = if (stock.available > 0) accent else Color.Gray) {
                 Text("Kullandım", Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                     fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
@@ -456,6 +463,9 @@ internal fun ProductRow(
                 Text("+ Yeni alış ekle", Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = accent)
             }
+        }
+        if (expiredOnly) {
+            ShoppingButton { onExpired(ProductStock(expired), false) }
         }
         if (!open) return@Column
         Text("${stock.first.storageLocation} · ${stock.batches.size} alış", color = ink, fontWeight = FontWeight.SemiBold)
@@ -469,6 +479,10 @@ internal fun ProductRow(
                 PurchaseDetail("Kalan", "${stockAmount(item.remainingQuantity)} / ${stockAmount(item.initialQuantity)} ${item.unit}")
                 LinearProgressIndicator(progress = { stockPercent(item) / 100f },
                     modifier = Modifier.fillMaxWidth().padding(top = 9.dp), color = accent, trackColor = Color(0xFFEDE4DC))
+                if (item in expired && (!expiredOnly || expired.size > 1)) {
+                    DiscardButton { onExpired(ProductStock(listOf(item)), true) }
+                    ShoppingButton { onExpired(ProductStock(listOf(item)), false) }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { onEdit(item) }) { Text("Düzenle", color = ink) }
                     TextButton(onClick = { onDelete(item) }) { Text("Sil", color = Color(0xFFAD241D)) }
@@ -476,6 +490,19 @@ internal fun ProductRow(
             }
         }
     }
+}
+
+@Composable
+private fun DiscardButton(onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(10.dp), color = Color(0xFFAB2721)) {
+        Text("Çöpe attım", Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+    }
+}
+
+@Composable
+private fun ShoppingButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick) { Text("Alışveriş listesine ekle", color = Color(0xFF186048)) }
 }
 
 @Composable

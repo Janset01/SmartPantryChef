@@ -51,7 +51,7 @@ class PantryDashboardTest {
         val entries = listOf(milk, milk.copy(id = 2, storageLocation = "Dondurucu"),
             milk.copy(id = 3, name = "Elma"))
         compose.setContent { MaterialTheme {
-            com.smartpantry.chef.ui.screens.pantry.StockSearch(entries, true, {}, {}, {}, {}) {
+            com.smartpantry.chef.ui.screens.pantry.StockSearch(entries, true, {}, {}, {}, {}, { _, _ -> }) {
                 androidx.compose.material3.Text("Stok listesi")
             }
         } }
@@ -81,7 +81,7 @@ class PantryDashboardTest {
                 com.smartpantry.chef.ui.screens.pantry.PantryInventoryTable(
                     ingredients = purchases + milk.copy(id = 3, name = "Yoğurt", expirationDate = "01.01.2000"),
                     location = "Buzdolabı", showEmptyCategories = false,
-                    onAddCategory = {}, onNewPurchase = { repeat.value = it }, onUseClick = { selected = it }, onEditClick = {}, onDeleteClick = {})
+                    onExpired = { _, _ -> }, onAddCategory = {}, onNewPurchase = { repeat.value = it }, onUseClick = { selected = it }, onEditClick = {}, onDeleteClick = {})
             }
             repeat.value?.let { stock ->
                 NewPurchaseDialog(stock, { repeat.value = null }) { item, _ -> added = item; repeat.value = null }
@@ -90,6 +90,9 @@ class PantryDashboardTest {
         compose.onNodeWithText("Toplam 3 Litre").assertDoesNotExist()
         compose.onNode(hasText("!  1") and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithText("Yoğurt").assertExists()
+        compose.onNodeWithText("Kullandım").assertDoesNotExist()
+        compose.onNodeWithText("Çöpe attım").assertHasClickAction()
+        compose.onNodeWithText("Alışveriş listesine ekle").assertHasClickAction()
         compose.onNodeWithText("Süt").assertDoesNotExist()
         compose.onNodeWithText("Kapat").performClick()
         compose.onNode(hasText("⏰ 1") and hasClickAction()).performScrollTo().performClick()
