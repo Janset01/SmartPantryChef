@@ -26,13 +26,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smartpantry.chef.data.*
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
+
 
 private val accent = Color(0xFFD94C08)
 private val orange = Color(0xFFFF720F)
 private val ink = Color(0xFF38231B)
 private val cream = Color(0xFFFFF8F2)
 
+internal fun Ingredient.isUpcoming(today: LocalDate) =
+    remainingQuantity > 0 && pantryDate(expirationDate)?.let { it in today..today.plusDays(5) } == true
+
+internal fun Ingredient.isLow() = remainingQuantity > 0 && remainingQuantity <= initialQuantity * 0.2
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> Unit,
     onOpenPackageScanner: () -> Unit, onOpenReceiptScanner: () -> Unit, onOpenBarcodeScanner: () -> Unit,
@@ -50,6 +56,8 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
         CloudHubScreen(initialTab = 1, onBack = { kitchen = false })
         return
     }
+    var adding by remember { mutableStateOf(false) }
+    var selectedItem by remember { mutableStateOf<Ingredient?>(null) }
     var urgent by remember { mutableStateOf(false) }
     var ready by remember { mutableIntStateOf(0) }
     var almost by remember { mutableIntStateOf(0) }
@@ -66,7 +74,9 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
         latest = db.pantryOperationDao().latest()?.description ?: "Henüz stok hareketi yok"
         todayPlan = readPlan(context).filter { it.date == LocalDate.now().toString() }.joinToString { it.name + " · " + if (it.done) "Yaptım" else if (it.cooking) "Yapıyorum" else "Planlandı" }.ifBlank { "Bugün için yemek ekle" }
     }
-    val warnings = pantry.filter { it.remainingQuantity > 0 && pantryDate(it.expirationDate)?.let { d -> ChronoUnit.DAYS.between(LocalDate.now(), d) <= 5 } == true }
+    val today = LocalDate.now()
+    val warnings = pantry.filter { it.isUpcoming(today) }
+    val expired = pantry.filter { it.remainingQuantity > 0 && pantryDate(it.expirationDate)?.isBefore(today) == true }
     Column(Modifier.fillMaxSize().background(cream)) {
         if (tab == 0) {
             Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -75,7 +85,7 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
                 Text("Chef", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = accent)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { urgent = true }) {
-                    BadgedBox(badge = { if (warnings.isNotEmpty()) Badge(containerColor = orange) }) {
+                    BadgedBox(badge = { if (warnings.isNotEmpty() || expired.isNotEmpty()) Badge(containerColor = orange) }) {
                         Icon(Icons.Outlined.Notifications, "Tarih uyarıları", tint = ink)
                     }
                 }
@@ -116,7 +126,7 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
         }
         Box(Modifier.weight(1f)) {
             when(tab) {
-                1 -> key(location, manual) { PantryStockScreen(onShowRecipeSuggestions, { tab = 3 }, onOpenPackageScanner, onOpenReceiptScanner, onOpenBarcodeScanner, importedProduct, onImportedProductConsumed, location, manual) }
+                1 -> key(location, manual) { PantryStockScreen(onShowRecipeSuggestions, { tab = 3 }, onOpenPackageScanner, onOpenReceiptScanner, onOpenBarcodeScanner, importedProduct, onImportedProductConsumed, location, manual, selectedItem) { selectedItem = null } }
                 2 -> WeeklyMealPlannerScreen({ tab = 0 }, { tab = 3 })
                 3 -> ShoppingListScreen { tab = 0 }
                 else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -175,17 +185,10 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
                             tab = 1
                         }
                     }
-                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.AddCircle, null, tint = orange)
-                        Text("Ürün Ekle", Modifier.padding(start = 5.dp), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = ink)
-                    }
-                    DashboardGrid { index, modifier ->
-                        when (index) {
-                            0 -> DashboardTile("Fiş tara", "", Icons.Outlined.DocumentScanner, modifier, orange, onOpenReceiptScanner)
-                            1 -> DashboardTile("Barkod okut", "", Icons.Outlined.QrCodeScanner, modifier, orange, onOpenBarcodeScanner)
-                            2 -> DashboardTile("Ambalaj tara", "", Icons.Outlined.Inventory2, modifier, orange, onOpenPackageScanner)
-                            3 -> DashboardTile("Elle ekle", "", Icons.Outlined.Edit, modifier, orange) { manual = true; tab = 1 }
-                        }
+                    Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = orange), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Outlined.AddCircle, null)
+                        Text("Ürün Ekle", Modifier.padding(start = 8.dp), fontSize = 17.sp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SmallDashboardCard("Bugünkü Planım", todayPlan, Icons.Outlined.DateRange, Modifier.weight(1f)) { tab = 2 }
@@ -196,11 +199,37 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
             }
         }
     }
-    if (urgent) AlertDialog(onDismissRequest = { urgent = false }, title = { Text("Önce tüket") }, text = {
+    if (adding) ModalBottomSheet(onDismissRequest = { adding = false }, containerColor = cream) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            Text("Ürün Ekle", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink)
+            listOf(
+                Triple("Fiş tara", Icons.Outlined.DocumentScanner, onOpenReceiptScanner),
+                Triple("Barkod okut", Icons.Outlined.QrCodeScanner, onOpenBarcodeScanner),
+                Triple("Ambalaj tara", Icons.Outlined.Inventory2, onOpenPackageScanner),
+                Triple("Elle ekle", Icons.Outlined.Edit, { location = "Tümü"; manual = true; tab = 1 })
+            ).forEach { (label, icon, action) ->
+                Row(Modifier.fillMaxWidth().clickable { adding = false; action() }.padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, tint = accent)
+                    Text(label, Modifier.padding(start = 16.dp), color = ink)
+                }
+            }
+        }
+    }
+    if (urgent) AlertDialog(onDismissRequest = { urgent = false }, title = { Text("Tarih uyarıları") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (warnings.isEmpty()) Text("Yaklaşan tarihli ürün yok.")
-            warnings.sortedBy { pantryDate(it.expirationDate) }.forEach { item ->
-                TextButton(onClick = { location = item.storageLocation; tab = 1; urgent = false }) { Text("${item.name} · ${item.dateType} ${item.expirationDate}\n${item.storageLocation}") }
+            if (warnings.isEmpty() && expired.isEmpty()) Text("Tarih uyarısı yok.")
+            listOf("Tarihi geçen" to expired, "Önce tüket" to warnings).forEach { (label, items) ->
+                if (items.isNotEmpty()) Text(label, fontWeight = FontWeight.Bold)
+                items.sortedBy { pantryDate(it.expirationDate) }.forEach { item ->
+                    TextButton(onClick = {
+                        selectedItem = item
+                        location = item.storageLocation
+                        manual = false
+                        tab = 1
+                        urgent = false
+                    }) { Text("${item.name} · ${item.dateType} ${item.expirationDate}\n${item.storageLocation}") }
+                }
             }
         }
     }, confirmButton = { TextButton(onClick = { urgent = false }) { Text("Kapat") } })

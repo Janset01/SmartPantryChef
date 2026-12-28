@@ -107,7 +107,9 @@ fun PantryStockScreen(
     importedProduct: ScannedPantryProduct? = null,
     onImportedProductConsumed: () -> Unit = {},
     initialLocation: String = "Tümü",
-    startManual: Boolean = false
+    startManual: Boolean = false,
+    selectedItem: Ingredient? = null,
+    onSelectionConsumed: () -> Unit = {}
 ) {
 
     val datePress = remember { MutableInteractionSource() }
@@ -151,7 +153,7 @@ fun PantryStockScreen(
     var showManualForm by remember { mutableStateOf(startManual) }
     var dateFilter by remember { mutableStateOf("Tümü") }
     var locationFilter by remember { mutableStateOf(initialLocation) }
-    var storage by remember { mutableStateOf("Buzdolabı") }
+    var storage by remember { mutableStateOf(initialLocation.takeUnless { it == "Tümü" } ?: "Buzdolabı") }
     var purchase by remember { mutableStateOf("") }
     var dateKind by remember { mutableStateOf("SKT") }
     var saving by remember { mutableStateOf(false) }
@@ -174,6 +176,13 @@ fun PantryStockScreen(
 
     var ingredientToEdit by remember {
         mutableStateOf<Ingredient?>(null)
+    }
+
+    LaunchedEffect(selectedItem) {
+        if (selectedItem != null) {
+            ingredientToEdit = selectedItem
+            onSelectionConsumed()
+        }
     }
 
     var ingredientToDelete by remember {
@@ -286,19 +295,22 @@ fun PantryStockScreen(
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState())) {
-            listOf("Tümü", "Yaklaşan", "Tarihi geçen", "Azalan").forEach { filter ->
+            listOf("Tümü", "Yaklaşan", "Tarihi geçen", "Azalan", "Tükenen").forEach { filter ->
                 FilterChip(selected = dateFilter == filter, onClick = { dateFilter = filter }, label = { Text(filter) })
             }
         }
         TextButton(onClick = {
             scope.launch {
-                ingredients.filter { it.remainingQuantity <= it.initialQuantity * 0.2 }.forEach { item ->
+                ingredients.filter { it.isLow() && (locationFilter == "Tümü" || it.storageLocation == locationFilter) }.forEach { item ->
                     com.smartpantry.chef.data.PantryRepository(database).addShopping(item.name, (item.initialQuantity - item.remainingQuantity).coerceAtLeast(0.001), item.unit, minimum = true)
                 }
                 Toast.makeText(context, "Azalan ürünler alışveriş listesine eklendi", Toast.LENGTH_SHORT).show()
             }
         }) { Text("Azalanları alışverişe ekle") }
-        if (!showManualForm) TextButton(onClick = { showManualForm = true }) { Text("Elle ürün ekle") }
+        if (!showManualForm) TextButton(onClick = {
+            storage = locationFilter.takeUnless { it == "Tümü" } ?: "Buzdolabı"
+            showManualForm = true
+        }) { Text("Elle ürün ekle") }
         if (showManualForm) {
         // ------------------------------------------------
         // YENİ MALZEME KARTI
@@ -551,6 +563,8 @@ fun PantryStockScreen(
                                         unit = selectedUnit, expirationDate = expirationDate, storageLocation = storage.trim(), purchaseDate = purchase, dateType = dateKind),
                                     java.util.UUID.randomUUID().toString())
                                 ingredients = ingredientDao.getAllIngredients()
+                                locationFilter = storage.trim()
+                                dateFilter = "Tümü"
                                 name = ""; quantity = ""; expirationDate = ""; purchase = ""
                                 showManualForm = false
                                 Toast.makeText(context, "Malzeme kaydedildi", Toast.LENGTH_SHORT).show()
@@ -599,9 +613,10 @@ fun PantryStockScreen(
             ingredients = ingredients.filter { locationFilter == "Tümü" || it.storageLocation == locationFilter }.filter {
                 val date = com.smartpantry.chef.data.pantryDate(it.expirationDate)
                 when (dateFilter) {
-                    "Yaklaşan" -> date != null && date >= java.time.LocalDate.now() && date <= java.time.LocalDate.now().plusDays(5)
+                    "Yaklaşan" -> it.isUpcoming(java.time.LocalDate.now())
                     "Tarihi geçen" -> date != null && date < java.time.LocalDate.now()
-                    "Azalan" -> it.remainingQuantity <= it.initialQuantity * 0.2
+                    "Azalan" -> it.isLow()
+                    "Tükenen" -> it.remainingQuantity <= 0
                     else -> true
                 }
             },
