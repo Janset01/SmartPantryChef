@@ -2,20 +2,22 @@ package com.smartpantry.chef.ui.screens.pantry
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import com.smartpantry.chef.data.ProductStock
+import com.smartpantry.chef.data.groupStock
+import com.smartpantry.chef.data.pantryDate
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -38,10 +40,6 @@ import androidx.compose.ui.unit.sp
 import com.smartpantry.chef.data.Ingredient
 import com.smartpantry.chef.data.IngredientCategoryClassifier
 import com.smartpantry.chef.data.PantryMainCategory
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 private enum class PantryTableFilter {
     ALL,
@@ -60,10 +58,11 @@ private data class PantryTableItem(
 @Composable
 fun PantryInventoryTable(
     ingredients: List<Ingredient>,
+    allBatches: List<Ingredient> = ingredients,
     location: String,
     showEmptyCategories: Boolean,
     onAddCategory: (PantryMainCategory) -> Unit,
-    onUseClick: (Ingredient) -> Unit,
+    onUseClick: (ProductStock) -> Unit,
     onEditClick: (Ingredient) -> Unit,
     onDeleteClick: (Ingredient) -> Unit
 ) {
@@ -153,13 +152,13 @@ fun PantryInventoryTable(
             }
         }
 
-    val groupedItems =
-        remember(filteredItems) {
-            filteredItems
-                .groupBy {
-                    it.mainCategory
-                }
-        }
+    // Filters select products. Keep all purchases in the selected product's total and consumption order.
+    val groupedItems = remember(filteredItems, allBatches) {
+        val matches = filteredItems.map { it.ingredient.id }.toSet()
+        allBatches.groupBy { IngredientCategoryClassifier.classify(it).mainCategory }
+            .mapValues { (_, entries) -> groupStock(entries).filter { stock -> stock.batches.any { it.id in matches } } }
+            .filterValues { it.isNotEmpty() }
+    }
 
     val lowStockCount =
         remember(classifiedItems) {
@@ -207,7 +206,7 @@ fun PantryInventoryTable(
             ) {
 
                 PantrySummaryValue(
-                    title = "Toplam",
+                    title = "Kayıt",
                     value = "${ingredients.size}",
                     emoji = "📦"
                 )
@@ -395,7 +394,7 @@ fun PantryInventoryTable(
 
             PantryCategoryTable(
                 category = category,
-                items = categoryItems,
+                products = categoryItems,
                 expanded = expanded && categoryItems.isNotEmpty(),
                 showAllItems = showAllItems,
                 onToggleExpanded = {
@@ -454,12 +453,12 @@ private fun PantrySummaryValue(
 @Composable
 private fun PantryCategoryTable(
     category: PantryMainCategory,
-    items: List<PantryTableItem>,
+    products: List<ProductStock>,
     expanded: Boolean,
     showAllItems: Boolean,
     onToggleExpanded: () -> Unit,
     onToggleShowAll: () -> Unit,
-    onUseClick: (Ingredient) -> Unit,
+    onUseClick: (ProductStock) -> Unit,
     onEditClick: (Ingredient) -> Unit,
     onDeleteClick: (Ingredient) -> Unit
 ) {
@@ -521,7 +520,7 @@ private fun PantryCategoryTable(
 
                     Text(
                         text =
-                            if (items.isEmpty()) "0 ürün  + Ekle" else "${items.size} ürün  " +
+                            if (products.isEmpty()) "0 ürün  + Ekle" else "${products.size} ürün  " +
                                     if (expanded) {
                                         "▲"
                                     } else {
@@ -541,108 +540,14 @@ private fun PantryCategoryTable(
                         Color(0xFFF1DED1)
                 )
 
-                val horizontalScrollState =
-                    rememberScrollState()
-
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(
-                                horizontalScrollState
-                            )
-                ) {
-
-                    PantryTableHeader()
-
-                    HorizontalDivider(
-                        color =
-                            Color(0xFFF1DED1)
-                    )
-
-                    val sortedItems =
-                        items.sortedWith(
-                            compareBy<
-                                    PantryTableItem
-                                    > {
-                                expirationSortValue(
-                                    it.daysLeft
-                                )
-                            }.thenBy {
-                                it.ingredient.name
-                            }
-                        )
-
-                    val visibleItems =
-                        if (
-                            showAllItems ||
-                            sortedItems.size <= 3
-                        ) {
-                            sortedItems
-                        } else {
-                            sortedItems.take(3)
-                        }
-
-                    visibleItems
-                        .forEachIndexed {
-                                index,
-                                item ->
-
-                            PantryTableRow(
-                                item = item,
-                                rowIndex = index,
-                                onUseClick =
-                                    onUseClick,
-                                onEditClick =
-                                    onEditClick,
-                                onDeleteClick =
-                                    onDeleteClick
-                            )
-
-                            if (
-                                index <
-                                visibleItems.lastIndex
-                            ) {
-
-                                HorizontalDivider(
-                                    color =
-                                        Color(
-                                            0xFFF0F2F0
-                                        )
-                                )
-                            }
-                        }
-
-                    if (sortedItems.size > 3) {
-
-                        HorizontalDivider(
-                            color =
-                                Color(
-                                    0xFFF1DED1
-                                )
-                        )
-
-                        TextButton(
-                            onClick =
-                                onToggleShowAll,
-                            modifier =
-                                Modifier.width(
-                                    890.dp
-                                )
-                        ) {
-
-                            Text(
-                                text =
-                                    if (
-                                        showAllItems
-                                    ) {
-                                        "Daralt"
-                                    } else {
-                                        "Devamını gör (" +
-                                                "${sortedItems.size - 3})"
-                                    }
-                            )
-                        }
+                val visible = if (showAllItems) products else products.take(3)
+                visible.forEach { stock ->
+                    ProductRow(stock, onUseClick, onEditClick, onDeleteClick)
+                    HorizontalDivider(color = Color(0xFFF1DED1))
+                }
+                if (products.size > 3) {
+                    TextButton(onClick = onToggleShowAll, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (showAllItems) "Daralt" else "Devamını gör (${products.size - 3})")
                     }
                 }
             }
@@ -651,448 +556,62 @@ private fun PantryCategoryTable(
 }
 
 @Composable
-private fun PantryTableHeader() {
-
-    Row(
-        modifier =
-            Modifier
-                .width(890.dp)
-                .background(
-                    Color(0xFFFFF0E5)
-                )
-                .padding(
-                    vertical = 10.dp
-                ),
-        verticalAlignment =
-            Alignment.CenterVertically
-    ) {
-
-        PantryHeaderCell(
-            "Ürün",
-            170
-        )
-
-        PantryHeaderCell(
-            "Miktar",
-            110
-        )
-
-        PantryHeaderCell(
-            "Stok",
-            115
-        )
-
-        PantryHeaderCell(
-            "SKT",
-            110
-        )
-
-        PantryHeaderCell(
-            "Tazelik",
-            125
-        )
-
-        PantryHeaderCell(
-            "Alt Kategori",
-            130
-        )
-
-        PantryHeaderCell(
-            "İşlemler",
-            130
-        )
-    }
-}
-
-@Composable
-private fun PantryHeaderCell(
-    text: String,
-    width: Int
+private fun ProductRow(
+    stock: ProductStock,
+    onUse: (ProductStock) -> Unit,
+    onEdit: (Ingredient) -> Unit,
+    onDelete: (Ingredient) -> Unit
 ) {
-
-    Text(
-        text = text,
-        modifier =
-            Modifier
-                .width(
-                    width.dp
-                )
-                .padding(
-                    horizontal = 8.dp
-                ),
-        fontSize = 12.sp,
-        fontWeight =
-            FontWeight.Bold,
-        color =
-            Color(0xFF794A34)
-    )
-}
-
-@Composable
-private fun PantryTableRow(
-    item: PantryTableItem,
-    rowIndex: Int,
-    onUseClick: (Ingredient) -> Unit,
-    onEditClick: (Ingredient) -> Unit,
-    onDeleteClick: (Ingredient) -> Unit
-) {
-
-    val ingredient =
-        item.ingredient
-
-    val stockStatus =
-        pantryStockStatus(
-            ingredient
-        )
-
-    val freshness =
-        pantryFreshnessStatus(
-            item.daysLeft
-        )
-
-    Row(
-        modifier =
-            Modifier
-                .width(890.dp)
-                .background(
-                    if (
-                        rowIndex % 2 == 0
-                    ) {
-                        Color.White
-                    } else {
-                        Color(0xFFFFFDF9)
-                    }
-                )
-                .clickable {
-                    onEditClick(ingredient)
-                }
-                .padding(
-                    vertical = 9.dp
-                ),
-        verticalAlignment =
-            Alignment.CenterVertically
-    ) {
-
-        Text(
-            text =
-                "${ingredient.name} • ${ingredient.storageLocation}",
-            modifier =
-                Modifier
-                    .width(170.dp)
-                    .padding(
-                        horizontal = 8.dp
-                    ),
-            fontSize = 14.sp,
-            fontWeight =
-                FontWeight.SemiBold,
-            color =
-                Color(0xFF38231B)
-        )
-
-        Text(
-            text =
-                "${
-                    formatIngredientQuantity(
-                        ingredient.remainingQuantity
-                    )
-                } ${ingredient.unit}",
-            modifier =
-                Modifier
-                    .width(110.dp)
-                    .padding(
-                        horizontal = 8.dp
-                    ),
-            fontSize = 13.sp,
-            color =
-                Color(0xFF794A34)
-        )
-
-        Text(
-            text =
-                stockStatus.first,
-            modifier =
-                Modifier
-                    .width(115.dp)
-                    .padding(
-                        horizontal = 8.dp
-                    ),
-            fontSize = 12.sp,
-            fontWeight =
-                FontWeight.SemiBold,
-            color =
-                stockStatus.second
-        )
-
-        Text(
-            text =
-                ingredient.expirationDate,
-            modifier =
-                Modifier
-                    .width(110.dp)
-                    .padding(
-                        horizontal = 8.dp
-                    ),
-            fontSize = 12.sp,
-            color =
-                Color(0xFF794A34)
-        )
-
-        Text(
-            text =
-                freshness.first,
-            modifier =
-                Modifier
-                    .width(125.dp)
-                    .padding(
-                        horizontal = 8.dp
-                    ),
-            fontSize = 12.sp,
-            fontWeight =
-                FontWeight.SemiBold,
-            color =
-                freshness.second
-        )
-
-        Text(
-            text =
-                item.subCategory,
-            modifier =
-                Modifier
-                    .width(130.dp)
-                    .padding(
-                        horizontal = 8.dp
-                    ),
-            fontSize = 12.sp,
-            color =
-                Color(0xFF8A7568)
-        )
-
-        Row(
-            modifier =
-                Modifier.width(130.dp),
-            horizontalArrangement =
-                Arrangement.spacedBy(
-                    1.dp
-                )
-        ) {
-
-            TextButton(
-                onClick = {
-                    onUseClick(
-                        ingredient
-                    )
-                }
-            ) {
-                Text(
-                    "🍴",
-                    fontSize = 16.sp
-                )
+    val ink = Color(0xFF38231B)
+    val accent = Color(0xFFAE400E)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(stock.first.name, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ink)
+        Text("${stock.first.storageLocation} · ${stock.batches.size} alış", color = Color(0xFF725D51), fontSize = 13.sp)
+        Text("Toplam ${stockAmount(stock.total)} ${stock.unit}", fontWeight = FontWeight.Bold, color = ink)
+        if (stock.available < stock.total) {
+            Text("Kullanılabilir ${stockAmount(stock.available)} ${stock.unit}", color = accent)
+        }
+        stock.batches.forEach { item ->
+            val days = expirationDaysLeft(item.expirationDate)
+            val status = when {
+                item.remainingQuantity <= 0 -> "Tükendi"
+                days == null -> "Tarih belirtilmedi"
+                days < 0 -> "${-days} gün geçti"
+                days == 0L -> "Bugün"
+                else -> "$days gün kaldı"
             }
-
-            TextButton(
-                onClick = {
-                    onEditClick(
-                        ingredient
-                    )
-                }
-            ) {
-                Text(
-                    "✏️",
-                    fontSize = 16.sp
-                )
+            val tint = when {
+                item.remainingQuantity <= 0 || days == null -> Color.Gray
+                days <= 0 -> Color(0xFFAD241D)
+                days <= 2 -> accent
+                days <= 5 -> Color(0xFF856100)
+                else -> Color(0xFF38651E)
             }
-
-            TextButton(
-                onClick = {
-                    onDeleteClick(
-                        ingredient
-                    )
-                }
-            ) {
-                Text(
-                    "🗑️",
-                    fontSize = 16.sp
-                )
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color(0xFFF1E6DE))
+            Text("Alış  ${item.purchaseDate.ifBlank { "Belirtilmedi" }}", color = ink, fontSize = 14.sp)
+            Text("${item.dateType}  ${item.expirationDate.ifBlank { "—" }} · $status",
+                color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("Kalan ${stockAmount(item.remainingQuantity)} / ${stockAmount(item.initialQuantity)} ${item.unit}",
+                color = ink, fontSize = 14.sp)
+            LinearProgressIndicator(progress = { stockPercent(item) / 100f },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = tint, trackColor = Color(0xFFF3EAE2))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { onEdit(item) }) { Text("Düzenle", color = ink) }
+                TextButton(onClick = { onDelete(item) }) { Text("Sil", color = Color(0xFFAD241D)) }
             }
         }
-    }
-}
-
-private fun stockPercent(
-    ingredient: Ingredient
-): Int {
-
-    if (
-        ingredient.initialQuantity <= 0.0
-    ) {
-        return 0
-    }
-
-    return (
-            ingredient.remainingQuantity /
-                    ingredient.initialQuantity *
-                    100.0
-            )
-        .coerceIn(
-            0.0,
-            100.0
-        )
-        .toInt()
-}
-
-private fun pantryStockStatus(
-    ingredient: Ingredient
-): Pair<String, Color> {
-
-    val percent =
-        stockPercent(
-            ingredient
-        )
-
-    return when {
-
-        ingredient.remainingQuantity <=
-                0.0 ->
-            "⚫ Bitti" to
-                    Color(0xFF616161)
-
-        percent <= 20 ->
-            "🔴 Çok Az" to
-                    Color(0xFFB3261E)
-
-        percent <= 35 ->
-            "🟠 Az" to
-                    Color(0xFFB85C00)
-
-        percent <= 60 ->
-            "🟡 Azalıyor" to
-                    Color(0xFF8A6D00)
-
-        else ->
-            "🟢 Yeterli" to
-                    Color(0xFFEA5716)
-    }
-}
-
-private fun pantryFreshnessStatus(
-    days: Long?
-): Pair<String, Color> {
-
-    return when {
-
-        days == null ->
-            "—" to
-                    Color.Gray
-
-        days < 0 ->
-            "🔴 Süresi doldu" to
-                    Color(0xFFB3261E)
-
-        days == 0L ->
-            "🔴 Bugün" to
-                    Color(0xFFB3261E)
-
-        days == 1L ->
-            "🔴 1 gün" to
-                    Color(0xFFB3261E)
-
-        days <= 3L ->
-            "🟠 $days gün" to
-                    Color(0xFFB85C00)
-
-        days <= 7L ->
-            "🟡 $days gün" to
-                    Color(0xFF8A6D00)
-
-        else ->
-            "🟢 $days gün" to
-                    Color(0xFFEA5716)
-    }
-}
-
-private fun expirationDaysLeft(
-    expirationDate: String
-): Long? {
-
-    val formatter =
-        SimpleDateFormat(
-            "dd.MM.yyyy",
-            Locale.getDefault()
-        ).apply {
-            isLenient = false
+        TextButton(onClick = { onUse(stock) }, enabled = stock.available > 0, modifier = Modifier.fillMaxWidth()) {
+            Text("Kullandım", fontWeight = FontWeight.Bold)
         }
-
-    val expiration =
-        try {
-            formatter.parse(
-                expirationDate
-            )
-        } catch (_: Exception) {
-            null
-        } ?: return null
-
-    val today =
-        Calendar.getInstance().apply {
-            set(
-                Calendar.HOUR_OF_DAY,
-                0
-            )
-            set(
-                Calendar.MINUTE,
-                0
-            )
-            set(
-                Calendar.SECOND,
-                0
-            )
-            set(
-                Calendar.MILLISECOND,
-                0
-            )
-        }
-
-    val expiry =
-        Calendar.getInstance().apply {
-            time = expiration
-
-            set(
-                Calendar.HOUR_OF_DAY,
-                0
-            )
-            set(
-                Calendar.MINUTE,
-                0
-            )
-            set(
-                Calendar.SECOND,
-                0
-            )
-            set(
-                Calendar.MILLISECOND,
-                0
-            )
-        }
-
-    return TimeUnit
-        .MILLISECONDS
-        .toDays(
-            expiry.timeInMillis -
-                    today.timeInMillis
-        )
-}
-
-private fun expirationSortValue(
-    days: Long?
-): Long {
-
-    return when {
-        days == null ->
-            Long.MAX_VALUE
-
-        days < 0 ->
-            Long.MIN_VALUE
-
-        else ->
-            days
     }
 }
+
+internal fun stockAmount(value: Double): String =
+    java.math.BigDecimal.valueOf(value).setScale(6, java.math.RoundingMode.HALF_UP)
+        .stripTrailingZeros().toPlainString().replace('.', ',')
+
+private fun stockPercent(item: Ingredient): Int =
+    if (item.initialQuantity <= 0) 0 else (100 * item.remainingQuantity / item.initialQuantity).toInt().coerceIn(0, 100)
+
+private fun expirationDaysLeft(value: String): Long? =
+    pantryDate(value)?.let { ChronoUnit.DAYS.between(LocalDate.now(), it) }

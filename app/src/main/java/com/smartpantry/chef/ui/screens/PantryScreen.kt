@@ -73,7 +73,8 @@ import com.smartpantry.chef.data.scheduleExpirationChecks
 import com.smartpantry.chef.ui.screens.pantry.DeleteIngredientDialog
 import com.smartpantry.chef.ui.screens.pantry.EditIngredientDialog
 import com.smartpantry.chef.ui.screens.pantry.PantryInventoryTable
-import com.smartpantry.chef.ui.screens.pantry.formatIngredientQuantity
+import com.smartpantry.chef.ui.screens.pantry.stockAmount
+import com.smartpantry.chef.data.ProductStock
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -175,7 +176,7 @@ fun PantryStockScreen(
 
     // Dialoglarda kullanılacak malzemeler
     var ingredientToUse by remember {
-        mutableStateOf<Ingredient?>(null)
+        mutableStateOf<ProductStock?>(null)
     }
 
     var ingredientToEdit by remember {
@@ -651,6 +652,7 @@ fun PantryStockScreen(
         }
 
         PantryInventoryTable(
+            allBatches = ingredients,
             location = locationFilter,
             showEmptyCategories = dateFilter == "Tümü" && !showManualForm,
             onAddCategory = { categoryToAdd = it },
@@ -690,11 +692,11 @@ fun PantryStockScreen(
     // KULLANDIM DIALOG
     // ------------------------------------------------
 
-    ingredientToUse?.let { ingredient ->
-        val operationId = remember(ingredient.id) { java.util.UUID.randomUUID().toString() }
+    ingredientToUse?.let { stock ->
+        val operationId = remember(stock) { java.util.UUID.randomUUID().toString() }
 
         UseIngredientDialog(
-            ingredient = ingredient,
+            stock = stock,
 
             onDismiss = {
                 ingredientToUse = null
@@ -702,7 +704,7 @@ fun PantryStockScreen(
 
             onConfirm = { amountUsed ->
 
-                if (amountUsed <= 0) {
+                if (!amountUsed.isFinite() || amountUsed <= 0) {
 
                     Toast.makeText(
                         context,
@@ -714,8 +716,7 @@ fun PantryStockScreen(
                 }
 
                 if (
-                    amountUsed >
-                    ingredient.remainingQuantity
+                    amountUsed > stock.available + 1e-9
                 ) {
 
                     Toast.makeText(
@@ -728,7 +729,9 @@ fun PantryStockScreen(
                 }
 
                 scope.launch {
-                    if (!com.smartpantry.chef.data.PantryRepository(database).useBatch(ingredient.id, amountUsed, operationId)) {
+                    if (!com.smartpantry.chef.data.PantryRepository(database).useStock(stock, amountUsed, operationId)) {
+                        ingredients = ingredientDao.getAllIngredients()
+                        ingredientToUse = null
                         Toast.makeText(context, "Stok değişti. Miktarı kontrol et.", Toast.LENGTH_SHORT).show()
                         return@launch
                     }
@@ -809,8 +812,7 @@ fun PantryStockScreen(
                     ingredientToDelete = null
 
                     if (
-                        ingredientToUse?.id ==
-                        ingredient.id
+                        ingredientToUse?.batches?.any { it.id == ingredient.id } == true
                     ) {
                         ingredientToUse = null
                     }
@@ -839,14 +841,12 @@ fun PantryStockScreen(
 
 @Composable
 private fun UseIngredientDialog(
-    ingredient: Ingredient,
+    stock: ProductStock,
     onDismiss: () -> Unit,
     onConfirm: (Double) -> Unit
 ) {
 
-    var amount by remember(
-        ingredient.id
-    ) {
+    var amount by remember(stock) {
         mutableStateOf("")
     }
 
@@ -856,7 +856,7 @@ private fun UseIngredientDialog(
         title = {
 
             Text(
-                text = "🍴 ${ingredient.name}"
+                text = "🍴 ${stock.first.name}"
             )
         },
 
@@ -864,22 +864,12 @@ private fun UseIngredientDialog(
 
             Column {
 
-                Text(
-                    text =
-                        "Kalan stok: " +
-                                "${
-                                    formatIngredientQuantity(
-                                        ingredient.remainingQuantity
-                                    )
-                                } " +
-                                ingredient.unit
-                )
-
-                Spacer(
-                    modifier =
-                        Modifier.height(14.dp)
-                )
-
+                Text("${stock.first.storageLocation} · Kullanılabilir ${stockAmount(stock.available)} ${stock.unit}")
+                val first = stock.usable.first()
+                Text(if (first.expirationDate.isBlank()) "Önce en eski alıştan düşülür."
+                    else "Önce ${first.dateType} ${first.expirationDate} tarihli alımdan düşülür.")
+                if (stock.usable.size > 1) Text("Yetmezse sıradaki alımdan devam edilir.")
+                Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
                     value = amount,
 
@@ -907,7 +897,7 @@ private fun UseIngredientDialog(
                     suffix = {
 
                         Text(
-                            ingredient.unit
+                            stock.unit
                         )
                     },
 

@@ -33,6 +33,33 @@ class PantryStorageTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun multiplePurchasesConsumeNearestFirstAcrossUnits() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val repo = PantryRepository(db)
+            val milk = Ingredient(name = "Süt", initialQuantity = 1.0, remainingQuantity = 1.0,
+                unit = "Litre", expirationDate = "10.01.2099", purchaseDate = "01.01.2026")
+            repo.add(milk, "later")
+            repo.add(milk.copy(purchaseDate = "02.01.2026", expirationDate = "03.01.2099",
+                initialQuantity = 500.0, remainingQuantity = 500.0, unit = "Mililitre"), "soon")
+            repo.add(milk.copy(purchaseDate = "03.01.2026"), "same-expiry")
+            repo.add(milk.copy(expirationDate = "01.01.2000"), "expired")
+            repo.add(milk.copy(storageLocation = "Dondurucu", expirationDate = "01.01.2099"), "other")
+            val stock = groupStock(db.ingredientDao().getAllIngredients()).single { it.first.storageLocation == "Buzdolabı" }
+            assertEquals(4, stock.batches.size)
+            assertEquals(3.5, stock.total, 0.00001)
+            assertEquals(2.5, stock.available, 0.00001)
+            assertFalse(repo.useStock(stock, 3.0, "excess"))
+            assertTrue(repo.useStock(stock, 0.75, "used"))
+            assertTrue(repo.useStock(stock, 0.75, "used"))
+            val rows = db.ingredientDao().getAllIngredients()
+            assertEquals(0.0, rows.single { it.unit == "Mililitre" }.remainingQuantity, 0.0)
+            assertEquals(0.75, rows.single { it.expirationDate == milk.expirationDate &&
+                it.purchaseDate == milk.purchaseDate }.remainingQuantity, 0.00001)
+            assertEquals(3, rows.count { it.remainingQuantity == 1.0 })
+        } finally { db.close() }
+    }
+
     @Test fun sameVegetableCanBeStoredInEveryLocation() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         try {

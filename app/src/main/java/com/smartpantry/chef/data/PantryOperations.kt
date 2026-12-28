@@ -36,12 +36,12 @@ fun planConsumption(required: List<RecipeIngredient>, pantry: List<Ingredient>):
         if (!item.quantity.isFinite() || item.quantity < 0) return null
         var needed = item.quantity
         val batches = available.values.filter { it.isUsableForCooking() && pantryIngredientNamesMatch(it.name, item.name) }
-            .sortedBy { pantryDate(it.expirationDate) ?: LocalDate.MAX }
+            .sortedWith(consumptionOrder)
         for (batch in batches) {
             val amount = pantryConvertQuantity(batch.remainingQuantity, batch.unit, item.unit) ?: continue
             val used = minOf(needed, amount)
             if (used <= 0) continue
-            val remaining = batch.remainingQuantity - (pantryConvertQuantity(used, item.unit, batch.unit) ?: return null)
+            val remaining = if (used == amount) 0.0 else batch.remainingQuantity - (pantryConvertQuantity(used, item.unit, batch.unit) ?: return null)
             available[batch.id] = batch.copy(remainingQuantity = remaining.coerceAtLeast(0.0))
             changed += batch.id
             needed -= used
@@ -66,12 +66,24 @@ class PantryRepository(private val db: AppDatabase) {
         db.pantryOperationDao().insert(PantryOperation(java.util.UUID.randomUUID().toString(), description, System.currentTimeMillis()))
     }
 
-    suspend fun useBatch(id: Int, amount: Double, operationId: String): Boolean = db.withTransaction {
+    suspend fun useStock(stock: ProductStock, amount: Double, operationId: String): Boolean = db.withTransaction {
         if (db.pantryOperationDao().find(operationId) != null) return@withTransaction true
-        val item = db.ingredientDao().getAllIngredients().firstOrNull { it.id == id } ?: return@withTransaction false
-        if (!amount.isFinite() || amount <= 0 || amount > item.remainingQuantity) return@withTransaction false
-        db.ingredientDao().updateIngredient(item.copy(remainingQuantity = item.remainingQuantity - amount))
-        db.pantryOperationDao().insert(PantryOperation(operationId, "${item.name} kullanıldı", System.currentTimeMillis()))
+        if (!amount.isFinite() || amount <= 0 || amount > stock.available + 1e-9) return@withTransaction false
+        val category = IngredientCategoryClassifier.classify(stock.first).mainCategory
+        val current = db.ingredientDao().getAllIngredients().filter {
+            it.storageLocation == stock.first.storageLocation &&
+                pantryIngredientNamesMatch(it.name, stock.first.name) &&
+                pantryConvertQuantity(1.0, it.unit, stock.unit) != null &&
+                IngredientCategoryClassifier.classify(it).mainCategory == category
+        }.sortedWith(consumptionOrder)
+        if (current != stock.batches || current.filter { it.isUsableForCooking() } != stock.usable) {
+            return@withTransaction false
+        }
+        val request = RecipeIngredient(recipeId = 0, name = stock.first.name, quantity = amount, unit = stock.unit)
+        val changes = planConsumption(listOf(request), stock.batches) ?: return@withTransaction false
+        if (changes.isEmpty()) return@withTransaction false
+        changes.forEach { db.ingredientDao().updateIngredient(it) }
+        db.pantryOperationDao().insert(PantryOperation(operationId, "${stock.first.name} kullanıldı • ${stock.first.storageLocation}", System.currentTimeMillis()))
         true
     }
 

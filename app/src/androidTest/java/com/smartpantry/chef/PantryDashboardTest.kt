@@ -1,6 +1,7 @@
 package com.smartpantry.chef
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -40,6 +41,32 @@ class PantryDashboardTest {
                 assertEquals(0.75, db.ingredientDao().getAllIngredients().single().remainingQuantity, 0.0001)
             }
         } finally { db.close() }
+    }
+
+    @Test fun productShowsTotalAndIndividualPurchases() {
+        val milk = com.smartpantry.chef.data.Ingredient(id = 1, name = "Süt", unit = "Litre",
+            initialQuantity = 1.0, remainingQuantity = 1.0, purchaseDate = "01.01.2026",
+            expirationDate = "20.01.2099")
+        val purchases = listOf(milk, milk.copy(id = 2, purchaseDate = "02.01.2026",
+            expirationDate = "10.01.2099", initialQuantity = 2.0, remainingQuantity = 2.0))
+        var selected: com.smartpantry.chef.data.ProductStock? = null
+        compose.setContent { MaterialTheme {
+            androidx.compose.foundation.layout.Column(
+                androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+            ) {
+                com.smartpantry.chef.ui.screens.pantry.PantryInventoryTable(
+                    ingredients = purchases, location = "Buzdolabı", showEmptyCategories = false,
+                    onAddCategory = {}, onUseClick = { selected = it }, onEditClick = {}, onDeleteClick = {})
+            }
+        } }
+        compose.onNodeWithText("🥛 Süt Ürünleri").performScrollTo().performClick()
+        compose.onNodeWithText("Toplam 3 Litre").performScrollTo().assertIsDisplayed()
+        purchases.forEach {
+            compose.onNodeWithText(it.purchaseDate, substring = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(it.expirationDate, substring = true).performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithText("Kullandım").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf(2, 1), selected?.usable?.map { it.id }) }
     }
 
     @Test fun fullCatalogKeepsFreezerForOlives() {
