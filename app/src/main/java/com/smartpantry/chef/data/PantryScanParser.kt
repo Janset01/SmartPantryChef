@@ -30,18 +30,19 @@ fun parseReceiptPurchaseDate(text: String): String? = Regex("""\b(\d{1,2})[./-](
 
 fun suggestedStorage(name: String): String {
     val food = IngredientCategoryClassifier.classify(name)
+    if (food.subCategory == "Dondurulmuş" || name.trim().startsWith("dondurulmuş ", ignoreCase = true)) {
+        return "Dondurucu"
+    }
     return when (food.mainCategory) {
-        PantryMainCategory.FROZEN -> "Dondurucu"
-        PantryMainCategory.SPICES_SAUCES_OILS -> when (food.subCategory) {
-            "Baharat" -> "Baharatlık"
-            "Sos" -> "Buzdolabı"
-            else -> "Kiler"
-        }
+        PantryMainCategory.ICE_CREAM -> "Dondurucu"
+        PantryMainCategory.SPICES_SAUCES_OILS -> "Baharatlık"
         PantryMainCategory.GRAINS_LEGUMES, PantryMainCategory.CANNED_DRY,
-        PantryMainCategory.DRIED, PantryMainCategory.NUTS,
+        PantryMainCategory.LEGUMES, PantryMainCategory.PASTA, PantryMainCategory.OILS,
+        PantryMainCategory.BASICS, PantryMainCategory.SEEDS, PantryMainCategory.DRIED_FRUIT,
+        PantryMainCategory.FLOUR, PantryMainCategory.BAKING, PantryMainCategory.BREAKFAST,
+        PantryMainCategory.DRIED, PantryMainCategory.NUTS, PantryMainCategory.PICKLES,
         PantryMainCategory.BAKERY_FLOUR, PantryMainCategory.SNACKS_DESSERTS -> "Kiler"
-        else -> if (food.subCategory == "Dondurulmuş" ||
-            name.trim().startsWith("dondurulmuş ", ignoreCase = true)) "Dondurucu" else "Buzdolabı"
+        else -> "Buzdolabı"
     }
 }
 

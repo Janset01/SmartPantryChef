@@ -5,6 +5,23 @@ import org.junit.Test
 
 class IngredientCategoryClassifierTest {
 
+    @Test fun splitGroupsHaveDistinctNonEmptyCatalogs() {
+        val catalog = IngredientCategoryClassifier
+        val groups = PantryMainCategory.entries - PantryMainCategory.OTHER
+        val foods = groups.flatMap { group ->
+            val names = catalog.searchFoods("", group)
+            assertEquals(group.title, true, names.isNotEmpty())
+            names.forEach { assertEquals(it, group, catalog.classify(it).mainCategory) }
+            names
+        }
+        assertEquals(catalog.searchFoods("").sorted(), foods.sorted())
+        assertEquals(PantryMainCategory.PASTRY, catalog.classify("dondurulmuş mantı").mainCategory)
+        assertEquals(PantryMainCategory.READY_MEALS, catalog.classify("dondurulmuş pizza").mainCategory)
+        assertEquals(PantryMainCategory.ICE_CREAM, catalog.classify("sorbe").mainCategory)
+        assertEquals("Dondurucu", suggestedStorage("dondurulmuş börek"))
+        assertEquals(emptyList<String>(), catalog.searchFoods("kuru biber", PantryMainCategory.DRIED_FRUIT))
+    }
+
     @Test fun eachFoodHasOneCatalogEntry() {
         assertEquals(emptySet<String>(), IngredientCategoryClassifier.duplicateFoods())
     }

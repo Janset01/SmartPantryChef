@@ -9,7 +9,10 @@ import org.junit.Test
 class StockCategoriesTest {
     @Test fun eachLocationShowsOnlyItsDefaultsAndActualStock() {
         val all = stockCategories("Tümü", emptySet(), true)
-        assertEquals(20, all.size)
+        assertFalse(all.any { it.title == "Dondurulmuş" })
+        assertEquals(setOf(VEGETABLES, FRUITS, RED_MEAT, POULTRY, FISH_SEAFOOD, BAKERY_FLOUR,
+            PASTRY, BOILED, PREP, COOKED, BROTH, READY_MEALS, ICE_CREAM),
+            stockCategories("Dondurucu", emptySet(), true).toSet())
         for (place in storageLocations) {
             val defaults = stockCategories(place, emptySet(), true)
             assertTrue(defaults.size in 1 until all.size)
