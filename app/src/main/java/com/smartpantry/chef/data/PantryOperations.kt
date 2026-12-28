@@ -87,11 +87,11 @@ class PantryRepository(private val db: AppDatabase) {
         true
     }
 
-    suspend fun add(incoming: Ingredient, operationId: String): Boolean = db.withTransaction {
+    suspend fun add(incoming: Ingredient, operationId: String, separatePurchase: Boolean = false): Boolean = db.withTransaction {
         if (db.pantryOperationDao().find(operationId) != null) return@withTransaction false
         require(incoming.name.isNotBlank() && incoming.remainingQuantity.isFinite() && incoming.remainingQuantity > 0)
         require(incoming.expirationDate.isBlank() || pantryDate(incoming.expirationDate) != null)
-        val old = db.ingredientDao().getAllIngredients().firstOrNull {
+        val old = if (separatePurchase) null else db.ingredientDao().getAllIngredients().firstOrNull {
             pantryIngredientNamesMatch(it.name, incoming.name) && it.storageLocation == incoming.storageLocation &&
                 it.expirationDate == incoming.expirationDate && it.dateType == incoming.dateType &&
                 it.purchaseDate == incoming.purchaseDate && pantryConvertQuantity(incoming.remainingQuantity, incoming.unit, it.unit) != null

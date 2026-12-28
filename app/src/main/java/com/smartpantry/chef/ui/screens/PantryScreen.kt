@@ -175,6 +175,7 @@ fun PantryStockScreen(
     }
 
     // Dialoglarda kullanılacak malzemeler
+    var repeatPurchase by remember { mutableStateOf<ProductStock?>(null) }
     var ingredientToUse by remember {
         mutableStateOf<ProductStock?>(null)
     }
@@ -667,6 +668,7 @@ fun PantryStockScreen(
                 }
             },
 
+            onNewPurchase = { repeatPurchase = it },
             onUseClick = { ingredient ->
                 ingredientToUse =
                     ingredient
@@ -691,6 +693,16 @@ fun PantryStockScreen(
     // ------------------------------------------------
     // KULLANDIM DIALOG
     // ------------------------------------------------
+
+    repeatPurchase?.let { stock ->
+        NewPurchaseDialog(stock, onDismiss = { repeatPurchase = null }) { item, operationId ->
+            com.smartpantry.chef.data.PantryRepository(database).add(item, operationId, separatePurchase = true)
+            ingredients = ingredientDao.getAllIngredients()
+            dateFilter = "Tümü"
+            repeatPurchase = null
+            Toast.makeText(context, "Yeni alış eklendi", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     ingredientToUse?.let { stock ->
         val operationId = remember(stock) { java.util.UUID.randomUUID().toString() }

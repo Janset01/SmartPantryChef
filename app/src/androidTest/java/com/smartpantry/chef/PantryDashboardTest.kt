@@ -3,6 +3,8 @@ package com.smartpantry.chef
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import com.smartpantry.chef.ui.screens.NewPurchaseDialog
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.smartpantry.chef.ui.screens.PantryScreen
@@ -49,6 +51,8 @@ class PantryDashboardTest {
             expirationDate = "20.01.2099")
         val purchases = listOf(milk, milk.copy(id = 2, purchaseDate = "02.01.2026",
             expirationDate = "10.01.2099", initialQuantity = 2.0, remainingQuantity = 2.0))
+        val repeat = mutableStateOf<com.smartpantry.chef.data.ProductStock?>(null)
+        var added: com.smartpantry.chef.data.Ingredient? = null
         var selected: com.smartpantry.chef.data.ProductStock? = null
         compose.setContent { MaterialTheme {
             androidx.compose.foundation.layout.Column(
@@ -56,7 +60,10 @@ class PantryDashboardTest {
             ) {
                 com.smartpantry.chef.ui.screens.pantry.PantryInventoryTable(
                     ingredients = purchases, location = "Buzdolabı", showEmptyCategories = false,
-                    onAddCategory = {}, onUseClick = { selected = it }, onEditClick = {}, onDeleteClick = {})
+                    onAddCategory = {}, onNewPurchase = { repeat.value = it }, onUseClick = { selected = it }, onEditClick = {}, onDeleteClick = {})
+            }
+            repeat.value?.let { stock ->
+                NewPurchaseDialog(stock, { repeat.value = null }) { item, _ -> added = item; repeat.value = null }
             }
         } }
         compose.onNodeWithText("🥛 Süt Ürünleri").performScrollTo().performClick()
@@ -67,6 +74,15 @@ class PantryDashboardTest {
         }
         compose.onNodeWithText("Kullandım").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(2, 1), selected?.usable?.map { it.id }) }
+        compose.onNodeWithText("+ Yeni alış ekle").performScrollTo().performClick()
+        compose.onNode(hasText("Alış tarihi") and hasSetTextAction()).performTextReplacement("03.01.2026")
+        compose.onNodeWithText("Son kullanma tarihi").performTextReplacement("21.01.2099")
+        compose.onNodeWithText("Miktar").performTextReplacement("1,5")
+        compose.onNodeWithText("Kaydet").performClick()
+        compose.runOnIdle {
+            assertEquals(milk.copy(id = 0, purchaseDate = "03.01.2026", expirationDate = "21.01.2099",
+                initialQuantity = 1.5, remainingQuantity = 1.5), added)
+        }
     }
 
     @Test fun fullCatalogKeepsFreezerForOlives() {

@@ -1,5 +1,11 @@
 package com.smartpantry.chef.ui.screens.pantry
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.horizontalScroll
@@ -62,6 +68,7 @@ fun PantryInventoryTable(
     location: String,
     showEmptyCategories: Boolean,
     onAddCategory: (PantryMainCategory) -> Unit,
+    onNewPurchase: (ProductStock) -> Unit,
     onUseClick: (ProductStock) -> Unit,
     onEditClick: (Ingredient) -> Unit,
     onDeleteClick: (Ingredient) -> Unit
@@ -406,6 +413,7 @@ fun PantryInventoryTable(
                     }
                 },
                 onToggleShowAll = { showAllItemsByCategory[category] = !showAllItems },
+                onNewPurchase = onNewPurchase,
                 onUseClick = onUseClick,
                 onEditClick = onEditClick,
                 onDeleteClick = onDeleteClick
@@ -458,6 +466,7 @@ private fun PantryCategoryTable(
     showAllItems: Boolean,
     onToggleExpanded: () -> Unit,
     onToggleShowAll: () -> Unit,
+    onNewPurchase: (ProductStock) -> Unit,
     onUseClick: (ProductStock) -> Unit,
     onEditClick: (Ingredient) -> Unit,
     onDeleteClick: (Ingredient) -> Unit
@@ -542,7 +551,7 @@ private fun PantryCategoryTable(
 
                 val visible = if (showAllItems) products else products.take(3)
                 visible.forEach { stock ->
-                    ProductRow(stock, onUseClick, onEditClick, onDeleteClick)
+                    ProductRow(stock, onNewPurchase, onUseClick, onEditClick, onDeleteClick)
                     HorizontalDivider(color = Color(0xFFF1DED1))
                 }
                 if (products.size > 3) {
@@ -558,18 +567,34 @@ private fun PantryCategoryTable(
 @Composable
 private fun ProductRow(
     stock: ProductStock,
+    onNewPurchase: (ProductStock) -> Unit,
     onUse: (ProductStock) -> Unit,
     onEdit: (Ingredient) -> Unit,
     onDelete: (Ingredient) -> Unit
 ) {
     val ink = Color(0xFF38231B)
     val accent = Color(0xFFAE400E)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Text(stock.first.name, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ink)
-        Text("${stock.first.storageLocation} · ${stock.batches.size} alış", color = Color(0xFF725D51), fontSize = 13.sp)
-        Text("Toplam ${stockAmount(stock.total)} ${stock.unit}", fontWeight = FontWeight.Bold, color = ink)
-        if (stock.available < stock.total) {
-            Text("Kullanılabilir ${stockAmount(stock.available)} ${stock.unit}", color = accent)
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().background(Color(0xFFFFEAD6), RoundedCornerShape(14.dp)).padding(14.dp)) {
+            Text(stock.first.name.replaceFirstChar { it.titlecase(java.util.Locale.forLanguageTag("tr")) },
+                fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, color = ink)
+            Text("${stock.first.storageLocation} · ${stock.batches.size} alış", color = Color(0xFF725D51), fontSize = 14.sp)
+            Text("Toplam ${stockAmount(stock.total)} ${stock.unit}", Modifier.padding(top = 6.dp),
+                fontSize = 17.sp, fontWeight = FontWeight.Bold, color = accent)
+            if (stock.available < stock.total) {
+                Text("Kullanılabilir ${stockAmount(stock.available)} ${stock.unit}", color = ink)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onUse(stock) }, enabled = stock.available > 0, modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(6.dp, 12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accent)) {
+                Text("Kullandım", fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(onClick = { onNewPurchase(stock) }, modifier = Modifier.weight(1.3f),
+                shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(6.dp, 12.dp)) {
+                Text("+ Yeni alış ekle", fontWeight = FontWeight.Bold, color = accent)
+            }
         }
         stock.batches.forEach { item ->
             val days = expirationDaysLeft(item.expirationDate)
@@ -587,22 +612,31 @@ private fun ProductRow(
                 days <= 5 -> Color(0xFF856100)
                 else -> Color(0xFF38651E)
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color(0xFFF1E6DE))
-            Text("Alış  ${item.purchaseDate.ifBlank { "Belirtilmedi" }}", color = ink, fontSize = 14.sp)
-            Text("${item.dateType}  ${item.expirationDate.ifBlank { "—" }} · $status",
-                color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("Kalan ${stockAmount(item.remainingQuantity)} / ${stockAmount(item.initialQuantity)} ${item.unit}",
-                color = ink, fontSize = 14.sp)
-            LinearProgressIndicator(progress = { stockPercent(item) / 100f },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = tint, trackColor = Color(0xFFF3EAE2))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { onEdit(item) }) { Text("Düzenle", color = ink) }
-                TextButton(onClick = { onDelete(item) }) { Text("Sil", color = Color(0xFFAD241D)) }
+            Column(Modifier.fillMaxWidth().background(Color(0xFFFFFAF5), RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Surface(shape = RoundedCornerShape(8.dp), color = tint.copy(alpha = 0.10f)) {
+                    Text(status, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        color = tint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                PurchaseDetail("Alış tarihi", item.purchaseDate.ifBlank { "Belirtilmedi" })
+                PurchaseDetail(item.dateType, item.expirationDate.ifBlank { "Belirtilmedi" })
+                PurchaseDetail("Kalan", "${stockAmount(item.remainingQuantity)} / ${stockAmount(item.initialQuantity)} ${item.unit}")
+                LinearProgressIndicator(progress = { stockPercent(item) / 100f },
+                    modifier = Modifier.fillMaxWidth().padding(top = 9.dp), color = tint, trackColor = Color(0xFFEDE4DC))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { onEdit(item) }) { Text("Düzenle", color = ink) }
+                    TextButton(onClick = { onDelete(item) }) { Text("Sil", color = Color(0xFFAD241D)) }
+                }
             }
         }
-        TextButton(onClick = { onUse(stock) }, enabled = stock.available > 0, modifier = Modifier.fillMaxWidth()) {
-            Text("Kullandım", fontWeight = FontWeight.Bold)
-        }
+    }
+}
+
+@Composable
+private fun PurchaseDetail(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.weight(1f), color = Color(0xFF71594B), fontSize = 15.sp)
+        Text(value, Modifier.weight(1.5f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, color = Color(0xFF38231B))
     }
 }
 

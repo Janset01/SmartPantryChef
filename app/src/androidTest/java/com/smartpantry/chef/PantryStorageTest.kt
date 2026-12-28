@@ -33,6 +33,22 @@ class PantryStorageTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun repeatPurchaseKeepsIdenticalDatesSeparate() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val repo = PantryRepository(db)
+            val item = Ingredient(name = "Bezelye", initialQuantity = 500.0, remainingQuantity = 200.0,
+                unit = "Gram", storageLocation = "Dondurucu", purchaseDate = "01.01.2026", expirationDate = "")
+            repo.add(item, "first")
+            val next = item.copy(remainingQuantity = 500.0)
+            assertTrue(repo.add(next, "repeat", separatePurchase = true))
+            assertFalse(repo.add(next, "repeat", separatePurchase = true))
+            val stock = groupStock(db.ingredientDao().getAllIngredients()).single()
+            assertEquals(listOf(200.0, 500.0), stock.batches.map { it.remainingQuantity })
+            assertEquals(700.0, stock.total, 0.0)
+        } finally { db.close() }
+    }
+
     @Test fun multiplePurchasesConsumeNearestFirstAcrossUnits() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         try {
