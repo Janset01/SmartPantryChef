@@ -34,6 +34,9 @@ private val gramsPerCup = buildMap {
     food(270, "fıstık ezmesi")
     food(200, "zeytinyağı")
     food(240, "su")
+    // Existing recipe estimates converted from 200 ml cups.
+    food(204, "kırmızı mercimek")
+    food(192, "bulgur")
 }
 
 internal fun householdAmount(name: String, measure: String, base: String): Double? {
@@ -46,4 +49,39 @@ internal fun householdAmount(name: String, measure: String, base: String): Doubl
         }
         else -> null
     }
+}
+
+internal fun householdUnit(unit: String) = householdMl.keys.firstOrNull {
+    normalizePantryUnit(it) == normalizePantryUnit(unit)
+}
+
+// Return the number of stock units needed for one recipe unit.
+internal fun recipeStockFactor(name: String, recipeUnit: String, stockUnit: String): Double? {
+    pantryConvertQuantity(1.0, recipeUnit, stockUnit)?.let { return it }
+    val recipeMeasure = householdUnit(recipeUnit)
+    val stockMeasure = householdUnit(stockUnit)
+    if (recipeMeasure != null && stockMeasure != null) {
+        return householdMl.getValue(recipeMeasure).toDouble() / householdMl.getValue(stockMeasure)
+    }
+    if (recipeMeasure == null && stockMeasure == null) {
+        val cupGrams = householdAmount(name, "Su bardağı", "Gram") ?: return null
+        val gramsPerMl = cupGrams / householdMl.getValue("Su bardağı")
+        pantryConvertQuantity(1.0, recipeUnit, "Mililitre")?.let {
+            return pantryConvertQuantity(it * gramsPerMl, "Gram", stockUnit)
+        }
+        pantryConvertQuantity(1.0, recipeUnit, "Gram")?.let {
+            return pantryConvertQuantity(it / gramsPerMl, "Mililitre", stockUnit)
+        }
+        return null
+    }
+    for (base in listOf("Mililitre", "Gram")) {
+        if (recipeMeasure != null) {
+            val quantity = householdAmount(name, recipeMeasure, base) ?: continue
+            pantryConvertQuantity(quantity, base, stockUnit)?.let { return it }
+        } else if (stockMeasure != null) {
+            val quantity = householdAmount(name, stockMeasure, base) ?: continue
+            pantryConvertQuantity(1.0, recipeUnit, base)?.let { return it / quantity }
+        }
+    }
+    return null
 }

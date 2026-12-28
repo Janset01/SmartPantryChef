@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.smartpantry.chef.data.*
 import kotlinx.coroutines.launch
+import com.smartpantry.chef.ui.screens.pantry.stockAmount
 
 @Composable
 fun ConfirmConsumptionDialog(db: AppDatabase, title: String, required: List<RecipeIngredient>, operationId: String, onDismiss: () -> Unit, onSuccess: () -> Unit) {
@@ -16,7 +17,10 @@ fun ConfirmConsumptionDialog(db: AppDatabase, title: String, required: List<Reci
     var requirements by remember { mutableStateOf(required) }
     var choices by remember { mutableStateOf<List<Ingredient>>(emptyList()) }
     var amounts by remember { mutableStateOf(required.map { it.quantity.toString() }) }
-    LaunchedEffect(Unit) { if (required.isEmpty()) choices = db.ingredientDao().getAllIngredients().filter { it.isUsableForCooking() }.distinctBy { it.name to it.unit } }
+    LaunchedEffect(Unit) {
+        choices = db.ingredientDao().getAllIngredients().filter { it.isUsableForCooking() }
+            .sortedWith(consumptionOrder).distinctBy { it.name to it.unit }
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text("Yaptım • $title") }, text = {
@@ -33,6 +37,20 @@ fun ConfirmConsumptionDialog(db: AppDatabase, title: String, required: List<Reci
             }
             requirements.forEachIndexed { index, item ->
                 OutlinedTextField(amounts[index], { value -> amounts = amounts.toMutableList().also { it[index] = value } }, label = { Text("${item.name} (${item.unit})") }, singleLine = true)
+                val measure = householdUnit(item.unit)
+                val quantity = parsePositivePantryQuantity(amounts[index])
+                if (measure != null && quantity != null) {
+                    val stock = choices.firstOrNull {
+                        pantryIngredientNamesMatch(it.name, item.name) && recipeStockFactor(item.name, measure, it.unit) != null
+                    }
+                    val liquid = stock != null && pantryConvertQuantity(1.0, stock.unit, "Mililitre") != null
+                    val grams = householdAmount(item.name, measure, "Gram")
+                    val ml = householdMl.getValue(measure) * quantity
+                    val weight = grams?.times(quantity)
+                    val preview = if (!liquid && weight != null && weight.isFinite()) "≈ ${stockAmount(weight)} g"
+                        else if (ml.isFinite()) "${stockAmount(ml)} ml" else null
+                    if (preview != null) Text("Ölçü karşılığı $preview", style = MaterialTheme.typography.bodySmall)
+                }
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         }
@@ -45,7 +63,7 @@ fun ConfirmConsumptionDialog(db: AppDatabase, title: String, required: List<Reci
                 scope.launch {
                     try {
                         if (PantryRepository(db).consume(requirements.mapIndexed { i, item -> item.copy(quantity = parsed[i]!!) }, operationId, title)) onSuccess()
-                        else error = "Stok yetersiz veya ürünün tarihi geçmiş. Miktarları ve stoklarını kontrol et."
+                        else error = "Stok yetersiz veya ürünün tarihi geçmiş. Miktarı ve ölçü birimini kontrol et."
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (_: Exception) { error = "Kaydedilemedi. Tekrar deneyebilirsin." }
                     finally { busy = false }

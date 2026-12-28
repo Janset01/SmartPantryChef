@@ -3,6 +3,7 @@ package com.smartpantry.chef.data
 import androidx.room.*
 import com.smartpantry.chef.ui.screens.pantryConvertQuantity
 import com.smartpantry.chef.ui.screens.pantryIngredientNamesMatch
+import com.smartpantry.chef.ui.screens.recipeStockFactor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
@@ -38,10 +39,11 @@ fun planConsumption(required: List<RecipeIngredient>, pantry: List<Ingredient>):
         val batches = available.values.filter { it.isUsableForCooking() && pantryIngredientNamesMatch(it.name, item.name) }
             .sortedWith(consumptionOrder)
         for (batch in batches) {
-            val amount = pantryConvertQuantity(batch.remainingQuantity, batch.unit, item.unit) ?: continue
+            val factor = recipeStockFactor(item.name, item.unit, batch.unit) ?: continue
+            val amount = batch.remainingQuantity / factor
             val used = minOf(needed, amount)
             if (used <= 0) continue
-            val remaining = if (used == amount) 0.0 else batch.remainingQuantity - (pantryConvertQuantity(used, item.unit, batch.unit) ?: return null)
+            val remaining = if (used == amount) 0.0 else batch.remainingQuantity - used * factor
             available[batch.id] = batch.copy(remainingQuantity = remaining.coerceAtLeast(0.0))
             changed += batch.id
             needed -= used

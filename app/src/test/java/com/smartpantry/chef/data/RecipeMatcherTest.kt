@@ -16,6 +16,28 @@ class RecipeMatcherTest {
     private fun match(rows: List<RecipeIngredient>, vararg batches: Ingredient) =
         RecipeMatcher.matchRecipe(recipe, rows, batches.toList())
 
+    @Test fun knownVolumeAndWeightMatchBothWays() {
+        val rows = listOf(need("su", 200.0, "Mililitre"))
+        val water = stock("su", 0.5, "Kilogram")
+        assertEquals(100, match(rows, water).compatibilityPercent)
+        assertEquals(0.3, planConsumption(rows, listOf(water))!!.single().remainingQuantity, 0.00001)
+        assertEquals(0.8, planConsumption(listOf(need("su", 200.0, "Gram")),
+            listOf(stock("su", 1.0, "Litre")))!!.single().remainingQuantity, 0.00001)
+    }
+
+    @Test fun flourCupsMatchAndConsumeAcrossBatches() {
+        val rows = listOf(need("Un", 2.0, "Su bardağı"))
+        val first = stock("un", 75.0, "Gram", "01.01.2099").copy(id = 1)
+        val last = stock("un", 0.25, "Kilogram").copy(id = 2)
+        assertEquals(100, match(rows, first, last).compatibilityPercent)
+        val changes = planConsumption(rows, listOf(last, first))!!.associateBy { it.id }
+        assertEquals(0.0, changes.getValue(1).remainingQuantity, 0.0)
+        assertEquals(0.125, changes.getValue(2).remainingQuantity, 0.000001)
+        assertEquals(null, planConsumption(rows, listOf(first)))
+        assertEquals(null, planConsumption(listOf(need("karışım", 1.0, "Yemek kaşığı")),
+            listOf(stock("karışım", 300.0, "Gram"))))
+    }
+
     @Test fun pilafCountsOnlyRice() {
         val result = match(listOf(
             need("pirinç", 1.0, "Su bardağı"), need("haşlanmış nohut", 1.0, "Su bardağı"),
@@ -61,11 +83,12 @@ class RecipeMatcherTest {
     }
 
     @Test fun mixedBatchesAreReservedOnceWithoutMutatingStock() {
-        val rice = stock("pirinç", 90.0, "Gram")
-        val result = match(listOf(need("pirinç", 135.0, "Gram"),
+        // One cup of rice is 165 g in the shared household table.
+        val rice = stock("pirinç", 82.5, "Gram")
+        val result = match(listOf(need("pirinç", 123.75, "Gram"),
             need("pirinç", 1.0, "Su bardağı")), rice, stock("pirinç", 1.0, "Çay bardağı"))
         assertEquals(50, result.compatibilityPercent)
         assertEquals(MissingIngredient("pirinç", 0.75, "Su bardağı"), result.missingIngredients.single())
-        assertEquals(90.0, rice.remainingQuantity, 0.0)
+        assertEquals(82.5, rice.remainingQuantity, 0.0)
     }
 }

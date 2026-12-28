@@ -22,6 +22,29 @@ class PantryDashboardTest {
         }
     }
 
+    @Test fun recipeCupsDeductFlourInGrams() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.smartpantry.chef.data.AppDatabase::class.java).build()
+        var done = false
+        try {
+            kotlinx.coroutines.runBlocking {
+                com.smartpantry.chef.data.PantryRepository(db).add(com.smartpantry.chef.data.Ingredient(
+                    name = "Un", initialQuantity = 1000.0, remainingQuantity = 1000.0, unit = "Gram", expirationDate = ""), "flour")
+            }
+            compose.setContent { MaterialTheme {
+                com.smartpantry.chef.ui.screens.ConfirmConsumptionDialog(db, "Ekmek",
+                    listOf(com.smartpantry.chef.data.RecipeIngredient(recipeId = 1, name = "Un", quantity = 2.0, unit = "Su bardağı")),
+                    "bread", {}, { done = true })
+            } }
+            compose.onNodeWithText("Ölçü karşılığı ≈ 200 g").assertExists()
+            compose.onNodeWithText("Onayla ve stoktan düş").performClick()
+            compose.waitUntil(5000) { done }
+            kotlinx.coroutines.runBlocking {
+                assertEquals(800.0, db.ingredientDao().getAllIngredients().single().remainingQuantity, 0.00001)
+            }
+        } finally { db.close() }
+    }
+
     @Test fun cookingConfirmationUsesUserEditedAmount() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.smartpantry.chef.data.AppDatabase::class.java).build()
