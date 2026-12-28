@@ -28,12 +28,21 @@ fun parseReceiptPurchaseDate(text: String): String? = Regex("""\b(\d{1,2})[./-](
         "%02d.%02d.%s".format(Locale.ROOT, match.groupValues[1].toInt(), match.groupValues[2].toInt(), match.groupValues[3])
     }.firstOrNull { pantryDate(it) != null }
 
-fun suggestedStorage(name: String): String = when (IngredientCategoryClassifier.classify(name).mainCategory) {
-    PantryMainCategory.FROZEN -> "Dondurucu"
-    PantryMainCategory.SPICES_SAUCES_OILS -> "Baharatlık"
-    PantryMainCategory.GRAINS_LEGUMES, PantryMainCategory.CANNED_DRY,
-    PantryMainCategory.BAKERY_FLOUR, PantryMainCategory.SNACKS_DESSERTS -> "Kiler"
-    else -> "Buzdolabı"
+fun suggestedStorage(name: String): String {
+    val food = IngredientCategoryClassifier.classify(name)
+    return when (food.mainCategory) {
+        PantryMainCategory.FROZEN -> "Dondurucu"
+        PantryMainCategory.SPICES_SAUCES_OILS -> when (food.subCategory) {
+            "Baharat" -> "Baharatlık"
+            "Sos" -> "Buzdolabı"
+            else -> "Kiler"
+        }
+        PantryMainCategory.GRAINS_LEGUMES, PantryMainCategory.CANNED_DRY,
+        PantryMainCategory.DRIED, PantryMainCategory.NUTS,
+        PantryMainCategory.BAKERY_FLOUR, PantryMainCategory.SNACKS_DESSERTS -> "Kiler"
+        else -> if (food.subCategory == "Dondurulmuş" ||
+            name.trim().startsWith("dondurulmuş ", ignoreCase = true)) "Dondurucu" else "Buzdolabı"
+    }
 }
 
 /** Prefer short product-title lines, excluding ingredient and nutrition paragraphs. */

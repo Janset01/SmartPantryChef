@@ -33,6 +33,21 @@ class PantryStorageTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun sameVegetableCanBeStoredInEveryLocation() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val repo = PantryRepository(db)
+            storageLocations.forEach { location ->
+                val item = Ingredient(name = "Bezelye", initialQuantity = 250.0, remainingQuantity = 250.0,
+                    unit = "Gram", expirationDate = "", storageLocation = location)
+                assertTrue(repo.add(item, "peas-$location"))
+            }
+            val items = db.ingredientDao().getAllIngredients()
+            assertEquals(storageLocations.sorted(), items.map { it.storageLocation }.sorted())
+            assertTrue(items.all { it.remainingQuantity == 250.0 })
+        } finally { db.close() }
+    }
+
     @Test fun transactionsKeepLocationsSeparateAndDeduplicateConcurrentConsumption() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         try {

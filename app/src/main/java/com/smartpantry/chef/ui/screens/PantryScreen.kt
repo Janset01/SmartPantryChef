@@ -346,10 +346,13 @@ fun PantryStockScreen(
                 // MALZEME ADI
                 // ------------------------------------------------
 
+                var typing by remember { mutableStateOf(false) }
+                var catalogOpen by remember { mutableStateOf(false) }
                 OutlinedTextField(
                     value = name,
                     onValueChange = {
                         name = it
+                        typing = true
                     },
                     modifier = Modifier.fillMaxWidth(),
                     label = {
@@ -357,6 +360,24 @@ fun PantryStockScreen(
                     },
                     singleLine = true
                 )
+                if (typing && name.trim().length >= 2) {
+                    val matches = remember(name) {
+                        com.smartpantry.chef.data.IngredientCategoryClassifier.searchFoods(name).take(5)
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        matches.forEach { food ->
+                            TextButton(onClick = { name = food; typing = false }) { Text(food) }
+                        }
+                    }
+                }
+                TextButton(onClick = { catalogOpen = true }) { Text("Gıda kataloğundan seç") }
+                if (catalogOpen) {
+                    FoodCatalogDialog(onDismiss = { catalogOpen = false }) { food ->
+                        name = food
+                        typing = false
+                        catalogOpen = false
+                    }
+                }
 
                 Spacer(
                     modifier = Modifier.height(12.dp)

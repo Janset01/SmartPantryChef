@@ -56,6 +56,11 @@ class PantryDashboardTest {
         compose.runOnIdle { assertEquals(1, receipt); assertEquals(1, barcode); assertEquals(1, packaging) }
         compose.onNodeWithText("Ürün Ekle").performScrollTo().performClick()
         compose.onNodeWithText("Elle ekle").performClick()
+        compose.onNodeWithText("Gıda kataloğundan seç").performScrollTo().performClick()
+        compose.onNodeWithText("Yiyecek ara").performTextInput("bezelye")
+        compose.onNodeWithText("dondurulmuş bezelye").performScrollTo().performClick()
+        compose.onNodeWithText("Malzeme Adı").assertTextContains("dondurulmuş bezelye")
+        compose.onNodeWithText("Saklama konumu").assertTextContains("Buzdolabı")
         compose.onNodeWithText("Saklama konumu").performScrollTo().assertExists()
         compose.onNodeWithText("Haftalık Plan", substring = false).performClick()
         compose.onNodeWithText("Haftalık Yemek Planım").assertExists()

@@ -5,6 +5,24 @@ import org.junit.Test
 
 class IngredientCategoryClassifierTest {
 
+    @Test fun eachFoodHasOneCatalogEntry() {
+        assertEquals(emptySet<String>(), IngredientCategoryClassifier.duplicateFoods())
+    }
+
+    @Test fun catalogRespectsTurkishNamesAndKeepsFormsSearchable() {
+        val catalog = IngredientCategoryClassifier
+        assertEquals("kıyma", catalog.searchFoods("KIYMA", PantryMainCategory.RED_MEAT).first())
+        assertEquals("çilek", catalog.searchFoods("cilek").first())
+        assertEquals(true, catalog.searchFoods("bezelye").containsAll(
+            listOf("bezelye", "dondurulmuş bezelye", "konserve bezelye")))
+        assertEquals(PantryMainCategory.VEGETABLES, catalog.classify("dondurulmuş bezelye").mainCategory)
+        assertEquals(PantryMainCategory.DRIED, catalog.classify("kuru patlıcan").mainCategory)
+        assertEquals("Buzdolabı", suggestedStorage("yeşil zeytin"))
+        assertEquals("Dondurucu", suggestedStorage("dondurulmuş çilek"))
+        assertEquals("Kiler", suggestedStorage("konserve bezelye"))
+        assertEquals("Baharatlık", suggestedStorage("isot"))
+    }
+
     @Test
     fun exactMilk_goesToDairyBreakfast() {
         val result =

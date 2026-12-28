@@ -25,23 +25,26 @@ enum class PantryMainCategory(val title: String, val emoji: String, val order: I
     DELI("Şarküteri", "🥓", 7),
     GRAINS_LEGUMES("Tahıl & Bakliyat", "🌾", 8),
     BAKERY_FLOUR("Ekmek & Unlu Mamuller", "🥖", 9),
-    CANNED_DRY("Kuru & Konserve", "🥫", 10),
+    CANNED_DRY("Konserve & Turşu", "🥫", 10),
     SPICES_SAUCES_OILS("Baharat / Sos / Yağ", "🧂", 11),
     BEVERAGES("İçecekler", "🥤", 12),
     FROZEN("Dondurulmuş", "❄️", 13),
     SNACKS_DESSERTS("Atıştırmalık & Tatlı", "🍫", 14),
     READY_MEALS("Hazır Gıda", "🍱", 15),
+    DRIED("Kurutulmuş Gıdalar", "🍇", 16),
+    NUTS("Kuruyemiş & Tohum", "🥜", 17),
+    COOKED("Pişmiş Yemekler", "🍲", 18),
     OTHER("Diğer", "📦", 99);
 }
 
 data class PantryCategoryResult(val mainCategory: PantryMainCategory, val subCategory: String)
 
 object IngredientCategoryClassifier {
-    private data class Entry(val mainCategory: PantryMainCategory, val subCategory: String)
-    private val categoryMap: Map<String, Entry> by lazy {
-        buildMap {
+    private data class Entry(val name: String, val mainCategory: PantryMainCategory, val subCategory: String)
+    private val foods: List<Entry> by lazy {
+        buildList {
             fun add(main: PantryMainCategory, sub: String, vararg names: String) {
-                names.forEach { put(normalizeIngredientCategoryText(it), Entry(main, sub)) }
+                names.forEach { name -> add(Entry(name, main, sub)) }
             }
             add(PantryMainCategory.VEGETABLES, "Soğangiller", "sarımsak", "kuru soğan", "kırmızı soğan", "arpacık soğan", "taze soğan", "pırasa")
             add(PantryMainCategory.VEGETABLES, "Kök Sebze", "patates", "tatlı patates", "havuç", "pancar", "kırmızı turp", "beyaz turp", "kereviz kökü", "yer elması", "şalgam")
@@ -61,6 +64,27 @@ object IngredientCategoryClassifier {
             add(PantryMainCategory.DAIRY_BREAKFAST, "Yumurta", "yumurta", "tavuk yumurtası", "bıldırcın yumurtası")
             add(PantryMainCategory.DAIRY_BREAKFAST, "Yağ & Krema", "tereyağı", "kaymak", "krema", "çırpma kreması")
             add(PantryMainCategory.DAIRY_BREAKFAST, "Bitkisel Alternatif", "badem sütü", "yulaf sütü", "soya sütü", "hindistan cevizi sütü")
+            add(PantryMainCategory.DAIRY_BREAKFAST, "Zeytin", "zeytin", "siyah zeytin", "yeşil zeytin", "çizik zeytin", "sele zeytini", "kırma zeytin")
+            add(PantryMainCategory.DAIRY_BREAKFAST, "Peynir", "peynir", "kaşar", "lor", "çökelek", "örgü peyniri", "dil peyniri", "çerkez peyniri", "eski kaşar", "mihaliç peyniri")
+            add(PantryMainCategory.VEGETABLES, "Diğer Sebze", "taze bezelye", "taze bakla", "taze börülce", "biber", "yeşil biber", "kırmızı biber", "bal kabağı", "lahana", "kereviz", "turp", "soğan")
+            add(PantryMainCategory.VEGETABLES, "Yapraklı", "kuzu kulağı", "cibes", "reyhan", "taze nane", "taze kekik", "asma yaprağı", "deniz börülcesi")
+            add(PantryMainCategory.VEGETABLES, "Dondurulmuş", "dondurulmuş taze fasulye", "dondurulmuş patates", "dondurulmuş bamya", "dondurulmuş enginar", "dondurulmuş biber", "dondurulmuş karnabahar")
+            add(PantryMainCategory.FRUITS, "Dondurulmuş", "dondurulmuş vişne", "dondurulmuş muz", "dondurulmuş böğürtlen", "dondurulmuş ahududu")
+            add(PantryMainCategory.FRUITS, "Diğer Meyve", "dut", "karadut", "muşmula", "yenidünya", "çağla", "hünnap", "kızılcık", "yeşil erik", "sarı erik")
+            add(PantryMainCategory.RED_MEAT, "Kırmızı Et", "kıyma", "kuşbaşı", "biftek", "pirzola", "bonfile", "antrikot", "köfte", "dondurulmuş köfte", "dondurulmuş kıyma", "dondurulmuş dana eti")
+            add(PantryMainCategory.POULTRY, "Tavuk", "dondurulmuş tavuk", "dondurulmuş tavuk göğsü")
+            add(PantryMainCategory.FISH_SEAFOOD, "Balık", "dondurulmuş balık", "dondurulmuş somon")
+            add(PantryMainCategory.DRIED, "Kuru Sebze", "kuru patlıcan", "kuru biber", "kuru dolmalık biber", "kuru kabak", "kuru bamya", "kuru domates", "kurutulmuş domates", "kurutulmuş mantar")
+            add(PantryMainCategory.DRIED, "Kuru Meyve", "kuru dut", "kuru elma", "kuru vişne", "gün kurusu", "kuru armut")
+            add(PantryMainCategory.CANNED_DRY, "Konserve", "konserve ton balığı", "konserve mantar", "konserve bamya", "konserve enginar", "bezelye konservesi", "mısır konservesi", "domates konservesi")
+            add(PantryMainCategory.CANNED_DRY, "Turşu", "salatalık turşusu", "biber turşusu", "pancar turşusu")
+            add(PantryMainCategory.COOKED, "Haşlanmış Bakliyat", "haşlanmış nohut", "haşlanmış kuru fasulye", "haşlanmış mercimek", "haşlanmış barbunya")
+            add(PantryMainCategory.COOKED, "Ev Hazırlıkları", "yaprak sarma", "sarma", "biber dolması", "közlenmiş biber", "közlenmiş patlıcan", "et suyu", "kemik suyu", "tavuk suyu", "sebze suyu")
+            add(PantryMainCategory.COOKED, "Yemek", "pirinç pilavı", "bulgur pilavı", "mercimek çorbası", "tarhana çorbası", "menemen", "karnıyarık", "taze fasulye yemeği")
+            add(PantryMainCategory.GRAINS_LEGUMES, "Makarna", "arpa şehriye", "tel şehriye", "şehriye", "yıldız şehriye")
+            add(PantryMainCategory.BAKERY_FLOUR, "Pişirme Malzemesi", "nişasta", "instant maya", "krem şanti")
+            add(PantryMainCategory.SPICES_SAUCES_OILS, "Baharat", "isot", "toz biber", "toz zencefil", "biberiye", "kuru fesleğen", "defne yaprağı", "sarımsak tozu", "tane karabiber", "çörek otu", "köfte baharatı", "tavuk baharatı")
+            add(PantryMainCategory.SPICES_SAUCES_OILS, "Tatlandırıcı", "çilek reçeli", "vişne reçeli", "üzüm pekmezi")
             // KIRMIZI ET
             add(
                 PantryMainCategory.RED_MEAT,
@@ -119,10 +143,10 @@ object IngredientCategoryClassifier {
             add(PantryMainCategory.BAKERY_FLOUR, "Pişirme Malzemesi", "galeta unu", "mısır nişastası", "buğday nişastası", "kabartma tozu", "karbonat", "kuru maya", "yaş maya", "vanilin", "vanilya")
             add(PantryMainCategory.CANNED_DRY, "Konserve", "konserve domates", "domates püresi", "konserve mısır", "konserve bezelye", "konserve nohut", "konserve fasulye", "konserve barbunya", "ton balığı konservesi")
             add(PantryMainCategory.CANNED_DRY, "Salça", "domates salçası", "biber salçası")
-            add(PantryMainCategory.CANNED_DRY, "Turşu & Zeytin", "kornişon turşu", "karışık turşu", "lahana turşusu", "siyah zeytin", "yeşil zeytin")
-            add(PantryMainCategory.CANNED_DRY, "Kuruyemiş", "badem", "fındık", "ceviz", "antep fıstığı", "kaju", "yer fıstığı", "pekan cevizi")
-            add(PantryMainCategory.CANNED_DRY, "Tohum", "chia tohumu", "keten tohumu", "susam", "ay çekirdeği", "kabak çekirdeği")
-            add(PantryMainCategory.CANNED_DRY, "Kuru Meyve", "kuru üzüm", "kuru kayısı", "kuru incir", "kuru erik", "kuru hurma")
+            add(PantryMainCategory.CANNED_DRY, "Turşu", "kornişon turşu", "karışık turşu", "lahana turşusu")
+            add(PantryMainCategory.NUTS, "Kuruyemiş", "badem", "fındık", "ceviz", "antep fıstığı", "kaju", "yer fıstığı", "pekan cevizi")
+            add(PantryMainCategory.NUTS, "Tohum", "chia tohumu", "keten tohumu", "susam", "ay çekirdeği", "kabak çekirdeği")
+            add(PantryMainCategory.DRIED, "Kuru Meyve", "kuru üzüm", "kuru kayısı", "kuru incir", "kuru erik", "kuru hurma")
             add(PantryMainCategory.SPICES_SAUCES_OILS, "Baharat", "karabiber", "kırmızı toz biber", "pul biber", "kimyon", "kekik", "kuru nane", "zerdeçal", "köri", "tarçın", "zencefil toz", "muskat", "sumak", "yenibahar", "karanfil", "safran")
             add(PantryMainCategory.SPICES_SAUCES_OILS, "Tuz & Şeker", "tuz", "deniz tuzu", "kaya tuzu", "toz şeker", "esmer şeker", "pudra şekeri")
             add(PantryMainCategory.SPICES_SAUCES_OILS, "Yağ", "zeytinyağı", "ayçiçek yağı", "mısırözü yağı", "kanola yağı", "susam yağı", "hindistan cevizi yağı")
@@ -133,9 +157,9 @@ object IngredientCategoryClassifier {
             add(PantryMainCategory.BEVERAGES, "Sıcak", "siyah çay", "yeşil çay", "beyaz çay", "türk kahvesi", "filtre kahve", "espresso kahvesi", "çekirdek kahve", "kakao", "salep", "sıcak çikolata")
             add(PantryMainCategory.BEVERAGES, "Bitki Çayı", "ıhlamur", "papatya çayı", "adaçayı", "rezene çayı", "kuşburnu çayı", "nane limon", "hibiskus çayı")
             add(PantryMainCategory.BEVERAGES, "Hazırlık", "kahve kreması", "kahve şurubu", "vanilya şurubu", "karamel şurubu", "çikolata şurubu", "tonik", "konsantre meyve şurubu")
-            add(PantryMainCategory.FROZEN, "Sebze", "dondurulmuş bezelye", "dondurulmuş mısır", "dondurulmuş ıspanak", "dondurulmuş brokoli", "dondurulmuş sebze karışımı")
-            add(PantryMainCategory.FROZEN, "Meyve", "dondurulmuş çilek", "dondurulmuş yaban mersini", "dondurulmuş orman meyvesi", "dondurulmuş mango")
-            add(PantryMainCategory.FROZEN, "Hazır", "dondurulmuş patates", "dondurulmuş pizza", "dondurulmuş mantı", "dondurulmuş börek", "dondurulmuş köfte")
+            add(PantryMainCategory.VEGETABLES, "Dondurulmuş", "dondurulmuş bezelye", "dondurulmuş mısır", "dondurulmuş ıspanak", "dondurulmuş brokoli", "dondurulmuş sebze karışımı")
+            add(PantryMainCategory.FRUITS, "Dondurulmuş", "dondurulmuş çilek", "dondurulmuş yaban mersini", "dondurulmuş orman meyvesi", "dondurulmuş mango")
+            add(PantryMainCategory.FROZEN, "Hazır", "dondurulmuş pizza", "dondurulmuş mantı", "dondurulmuş börek")
             add(PantryMainCategory.FROZEN, "Tatlı", "dondurma", "sorbe")
             add(PantryMainCategory.SNACKS_DESSERTS, "Çikolata", "sütlü çikolata", "bitter çikolata", "beyaz çikolata", "damla çikolata")
             add(PantryMainCategory.SNACKS_DESSERTS, "Bisküvi & Kraker", "bisküvi", "yulaflı bisküvi", "kraker", "galeta", "gofret")
@@ -146,6 +170,20 @@ object IngredientCategoryClassifier {
             add(PantryMainCategory.READY_MEALS, "Soslu / Marine", "marine tavuk", "marine et", "hazır köfte")
             add(PantryMainCategory.READY_MEALS, "Özel", "bebek maması", "protein bar", "granola", "müsli")
         }
+    }
+
+    private val categoryMap by lazy { foods.associateBy { normalizeIngredientCategoryText(it.name) } }
+
+    internal fun duplicateFoods() = foods.groupingBy { normalizeIngredientCategoryText(it.name) }
+        .eachCount().filterValues { it > 1 }.keys
+
+    fun searchFoods(query: String, category: PantryMainCategory? = null): List<String> {
+        val term = normalizeIngredientCategoryText(query)
+        return categoryMap.asSequence()
+            .filter { (key, food) -> (category == null || food.mainCategory == category) && key.contains(term) }
+            .sortedWith(compareBy({ it.key != term }, { !it.key.startsWith(term) }, { it.key }))
+            .map { it.value.name }
+            .toList()
     }
 
     // Scanners require positive food evidence, not the fuzzy category fallback.
