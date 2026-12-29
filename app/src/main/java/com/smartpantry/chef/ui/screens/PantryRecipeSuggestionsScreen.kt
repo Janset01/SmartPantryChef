@@ -11,6 +11,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.text.style.TextOverflow
 import com.smartpantry.chef.data.RecipeEngagement
@@ -354,7 +357,9 @@ private fun CategorySelectionContent(
                 else Text("Stoklarına en uygun tarifler", fontSize = 19.sp,
                     fontWeight = FontWeight.Bold, color = Color(0xFF493028))
                 Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val list = rememberLazyListState()
+                val scope = rememberCoroutineScope()
+                LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!urgent) {
                         items(matches.take(6), key = { it.recipe.id }) { match ->
                             val recipe = match.recipe
@@ -367,6 +372,26 @@ private fun CategorySelectionContent(
                         SuggestionCard(item.match, engagements[recipe.id], { toggleSaved(recipe) },
                             { onRecipeClick(recipe) }, Modifier.width(cardWidth),
                             "${item.ingredientName} · ${expiryBadgeText(item.daysLeft)}")
+                    }
+                }
+                if (list.canScrollBackward || list.canScrollForward) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF913707))
+                        if (list.canScrollBackward) {
+                            TextButton(colors = colors, onClick = {
+                                scope.launch {
+                                    list.animateScrollToItem((list.firstVisibleItemIndex - 1).coerceAtLeast(0))
+                                }
+                            }) { Text("← Önceki") }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (list.canScrollForward) {
+                            TextButton(colors = colors, onClick = {
+                                scope.launch {
+                                    list.animateScrollToItem(list.firstVisibleItemIndex + 1)
+                                }
+                            }) { Text("Diğer tarifler  →", fontWeight = FontWeight.SemiBold) }
+                        }
                     }
                 }
             }
@@ -421,7 +446,7 @@ private fun ExpiryTip() {
                 Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFF583820))
         }
         AsyncImage(model = R.raw.hop_hop_tencere, imageLoader = gifLoader,
-            contentDescription = null, modifier = Modifier.size(96.dp), contentScale = ContentScale.Fit)
+            contentDescription = null, modifier = Modifier.size(116.dp), contentScale = ContentScale.Fit)
     }
 }
 
