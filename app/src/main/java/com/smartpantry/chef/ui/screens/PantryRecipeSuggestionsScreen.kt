@@ -80,10 +80,10 @@ import com.smartpantry.chef.data.MatchStatus
 import com.smartpantry.chef.data.RecipeMatch
 import com.smartpantry.chef.data.RecipeMatcher
 import com.smartpantry.chef.data.Recipe
-import java.text.SimpleDateFormat
-import java.util.Calendar
+import com.smartpantry.chef.data.pantryDate
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 private val peach = Color(0xFFFFE9D5)
 private val sage = Color(0xFFEFEDD6)
@@ -368,12 +368,16 @@ private fun CategorySelectionContent(
         BoxWithConstraints(Modifier.fillMaxWidth().then(panel)) {
             val cardWidth = if (maxWidth < 300.dp || LocalDensity.current.fontScale > 1.2f)
                 maxWidth * 0.84f else (maxWidth - 10.dp) / 2
+            val recommendations = remember(expiringRecommendations) {
+                expiringRecommendations.distinctBy { it.match.recipe.id }
+            }
+            val list = rememberLazyListState()
             Column {
-                if (urgent) ExpiryTip()
-                else Text("Stoklarına en uygun tarifler", fontSize = 19.sp,
+                if (urgent) {
+                    ExpiryTip(recommendations[list.firstVisibleItemIndex.coerceAtMost(recommendations.lastIndex)])
+                } else Text("Stoklarına en uygun tarifler", fontSize = 19.sp,
                     fontWeight = FontWeight.Bold, color = Color(0xFF493028))
                 Spacer(Modifier.height(8.dp))
-                val list = rememberLazyListState()
                 val scope = rememberCoroutineScope()
                 LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!urgent) {
@@ -383,7 +387,7 @@ private fun CategorySelectionContent(
                                 { onRecipeClick(recipe) }, Modifier.width(cardWidth), null)
                         }
                     }
-                    items(expiringRecommendations.distinctBy { it.match.recipe.id }, key = { it.match.recipe.id }) { item ->
+                    items(recommendations, key = { it.match.recipe.id }) { item ->
                         val recipe = item.match.recipe
                         SuggestionCard(item.match, engagements[recipe.id], { toggleSaved(recipe) },
                             { onRecipeClick(recipe) }, Modifier.width(cardWidth),
@@ -441,7 +445,7 @@ private fun CategorySelectionContent(
 }
 
 @Composable
-private fun ExpiryTip() {
+private fun ExpiryTip(item: ExpiringRecipeRecommendation) {
     val context = LocalContext.current
     val gifLoader = remember(context) {
         ImageLoader.Builder(context).components {
@@ -464,9 +468,9 @@ private fun ExpiryTip() {
                 close()
             }, Color.White)
         }.background(Color.White, RoundedCornerShape(20.dp)).padding(14.dp)) {
-            Text("Önce bunları tüket", fontSize = 17.sp, lineHeight = 21.sp,
+            Text(expiryTipTitle(item.daysLeft), fontSize = 17.sp, lineHeight = 21.sp,
                 fontWeight = FontWeight.Bold, color = Color(0xFF873309))
-            Text("Tarihi 5 gün içinde dolacak ürünlerinle ne pişirelim?",
+            Text(expiryTipQuestion(item.ingredientName),
                 Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFF583820))
         }
         AsyncImage(model = R.raw.hop_hop_tencere, imageLoader = gifLoader,
@@ -735,57 +739,13 @@ private fun buildExpiringRecommendations(
     allRecipeIngredients: List<com.smartpantry.chef.data.RecipeIngredient>
 ): List<ExpiringRecipeRecommendation> {
 
-    val formatter = SimpleDateFormat(
-        "dd.MM.yyyy",
-        Locale.getDefault()
-    ).apply {
-        isLenient = false
+    val today = LocalDate.now()
+    val expiringPantry = pantryIngredients.mapNotNull { pantry ->
+        if (pantry.remainingQuantity <= 0.0) return@mapNotNull null
+        val expiration = pantryDate(pantry.expirationDate) ?: return@mapNotNull null
+        val daysLeft = ChronoUnit.DAYS.between(today, expiration)
+        if (daysLeft in 0L..5L) pantry to daysLeft else null
     }
-
-    val today = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-
-    val expiringPantry =
-        pantryIngredients.mapNotNull { pantry ->
-
-            if (pantry.remainingQuantity <= 0.0) {
-                return@mapNotNull null
-            }
-
-            try {
-                val expiration =
-                    formatter.parse(pantry.expirationDate)
-                        ?: return@mapNotNull null
-
-                val expirationCalendar =
-                    Calendar.getInstance().apply {
-                        time = expiration
-                        set(Calendar.HOUR_OF_DAY, 0)
-                        set(Calendar.MINUTE, 0)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }
-
-                val daysLeft =
-                    TimeUnit.MILLISECONDS.toDays(
-                        expirationCalendar.timeInMillis -
-                                today.timeInMillis
-                    )
-
-                if (daysLeft in 0L..5L) {
-                    pantry to daysLeft
-                } else {
-                    null
-                }
-
-            } catch (_: Exception) {
-                null
-            }
-        }
 
     return matches.mapNotNull { match ->
 
@@ -828,6 +788,26 @@ private fun buildExpiringRecommendations(
         }
     )
 }
+internal fun expiryTipTitle(daysLeft: Long): String = when (daysLeft) {
+    0L -> "Son gün!"
+    1L -> "Yarın son gün!"
+    else -> "$daysLeft gün kaldı"
+}
+
+internal fun expiryTipQuestion(ingredient: String): String {
+    val name = ingredient.trim().lowercase(Locale.forLanguageTag("tr-TR"))
+    // Use a suffix-free question for custom names and compounds with unknown inflection.
+    val food = when (name) {
+        "tavuk göğsü", "hindi göğsü" -> name + "nü"
+        "süt" -> "sütü"
+        "yoğurt" -> "yoğurdu"
+        "yumurta", "kıyma" -> name + "yı"
+        "domates", "peynir", "beyaz peynir", "zeytin" -> name + "i"
+        else -> return "Bugün $name ile ne pişirelim?"
+    }
+    return "Bugün $food değerlendirelim mi?"
+}
+
 
 private fun normalizeIngredientName(
     name: String
