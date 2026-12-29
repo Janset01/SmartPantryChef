@@ -1,5 +1,7 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.compose.runtime.key
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -97,8 +99,8 @@ private data class MealCategory(
     val tint: Color = peach
 )
 
-private data class ExpiringRecipeRecommendation(
-    val match: RecipeMatch,
+internal data class ExpiringRecipeRecommendation(
+    val recipes: List<RecipeMatch>,
     val ingredientName: String,
     val daysLeft: Long
 )
@@ -310,7 +312,7 @@ fun PantryRecipeSuggestionsScreen(
                 )
             }
 
-            matches.isEmpty() -> {
+            matches.isEmpty() && expiringRecommendations.isEmpty() -> {
                 SmallInfoCard(
                     text = "Henüz karşılaştırabileceğim miktarlı bir tarif yok. Önce bir tarif ekleyebilirsin. 🍳"
                 )
@@ -359,7 +361,7 @@ private fun CategorySelectionContent(
     onCategoryClick: (MealCategory) -> Unit
 ) {
 
-    if (matches.isNotEmpty()) {
+    if (matches.isNotEmpty() || expiringRecommendations.isNotEmpty()) {
         val urgent = expiringRecommendations.isNotEmpty()
         val panel = if (urgent) Modifier.background(
             Brush.verticalGradient(listOf(Color(0xFFFFDFBC), Color(0xFFFFEDD7))),
@@ -368,30 +370,46 @@ private fun CategorySelectionContent(
         BoxWithConstraints(Modifier.fillMaxWidth().then(panel)) {
             val cardWidth = if (maxWidth < 300.dp || LocalDensity.current.fontScale > 1.2f)
                 maxWidth * 0.84f else (maxWidth - 10.dp) / 2
-            val recommendations = remember(expiringRecommendations) {
-                expiringRecommendations.distinctBy { it.match.recipe.id }
+            val count = expiringRecommendations.size
+            var index by remember(expiringRecommendations) { mutableStateOf(0) }
+            var paused by remember(expiringRecommendations) { mutableStateOf(false) }
+            val current = expiringRecommendations.getOrNull(index)
+            val list = key(current?.ingredientName) { rememberLazyListState() }
+            LaunchedEffect(current, paused, list.isScrollInProgress) {
+                if (count > 1 && !paused && !list.isScrollInProgress) {
+                    delay(8_000L)
+                    index = (index + 1) % count
+                }
             }
-            val list = rememberLazyListState()
             Column {
-                if (urgent) {
-                    ExpiryTip(recommendations[list.firstVisibleItemIndex.coerceAtMost(recommendations.lastIndex)])
+                if (current != null) {
+                    ExpiryTip(current)
+                    if (count > 1) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = { paused = !paused }) {
+                                Text(if (paused) "▶ Devam et" else "Ⅱ Duraklat", color = Color(0xFF873309))
+                            }
+                            Text("${index + 1} / $count", fontSize = 13.sp, color = Color(0xFF583820))
+                            TextButton(onClick = { index = (index + 1) % count }) {
+                                Text("Sonraki ürün →", color = Color(0xFF873309))
+                            }
+                        }
+                    }
+                    if (current.recipes.isEmpty()) {
+                        Text("Bu ürünle eşleşen kayıtlı tarif yok.", Modifier.padding(8.dp),
+                            fontSize = 14.sp, color = Color(0xFF583820))
+                    }
                 } else Text("Stoklarına en uygun tarifler", fontSize = 19.sp,
                     fontWeight = FontWeight.Bold, color = Color(0xFF493028))
                 Spacer(Modifier.height(8.dp))
                 val scope = rememberCoroutineScope()
                 LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!urgent) {
-                        items(matches.take(6), key = { it.recipe.id }) { match ->
-                            val recipe = match.recipe
-                            SuggestionCard(match, engagements[recipe.id], { toggleSaved(recipe) },
-                                { onRecipeClick(recipe) }, Modifier.width(cardWidth), null)
-                        }
-                    }
-                    items(recommendations, key = { it.match.recipe.id }) { item ->
-                        val recipe = item.match.recipe
-                        SuggestionCard(item.match, engagements[recipe.id], { toggleSaved(recipe) },
+                    items(current?.recipes ?: matches.take(6), key = { it.recipe.id }) { match ->
+                        val recipe = match.recipe
+                        SuggestionCard(match, engagements[recipe.id], { toggleSaved(recipe) },
                             { onRecipeClick(recipe) }, Modifier.width(cardWidth),
-                            "${item.ingredientName} · ${expiryBadgeText(item.daysLeft)}")
+                            current?.let { "${it.ingredientName} · ${expiryBadgeText(it.daysLeft)}" })
                     }
                 }
                 if (list.canScrollBackward || list.canScrollForward) {
@@ -544,10 +562,13 @@ private fun CategoryRecipesContent(
     onRecipeClick: (Recipe) -> Unit
 ) {
 
-    val urgentDaysByRecipeId =
-        expiringRecommendations.associate {
-            it.match.recipe.id to it.daysLeft
+    val urgentDaysByRecipeId = remember(expiringRecommendations) {
+        buildMap<Int, Long> {
+            for (group in expiringRecommendations) {
+                for (match in group.recipes) putIfAbsent(match.recipe.id, group.daysLeft)
+            }
         }
+    }
 
     val categoryMatches =
         matches
@@ -733,13 +754,12 @@ private fun SuggestionCard(
     }
 }
 
-private fun buildExpiringRecommendations(
+internal fun buildExpiringRecommendations(
     matches: List<RecipeMatch>,
     pantryIngredients: List<com.smartpantry.chef.data.Ingredient>,
-    allRecipeIngredients: List<com.smartpantry.chef.data.RecipeIngredient>
+    allRecipeIngredients: List<com.smartpantry.chef.data.RecipeIngredient>,
+    today: LocalDate = LocalDate.now()
 ): List<ExpiringRecipeRecommendation> {
-
-    val today = LocalDate.now()
     val expiringPantry = pantryIngredients.mapNotNull { pantry ->
         if (pantry.remainingQuantity <= 0.0) return@mapNotNull null
         val expiration = pantryDate(pantry.expirationDate) ?: return@mapNotNull null
@@ -747,46 +767,24 @@ private fun buildExpiringRecommendations(
         if (daysLeft in 0L..5L) pantry to daysLeft else null
     }
 
-    return matches.mapNotNull { match ->
-
-        val recipeIngredients =
-            allRecipeIngredients.filter {
-                it.recipeId == match.recipe.id
-            }
-
-        val urgentIngredient =
-            expiringPantry
-                .filter { (pantry, _) ->
-                    recipeIngredients.any { recipeIngredient ->
-                        normalizeIngredientName(recipeIngredient.name) ==
-                                normalizeIngredientName(pantry.name)
-                    }
-                }
-                .minByOrNull { (_, daysLeft) ->
-                    daysLeft
-                }
-
-        urgentIngredient?.let { (pantry, daysLeft) ->
-            ExpiringRecipeRecommendation(
-                match = match,
-                ingredientName = pantry.name,
-                daysLeft = daysLeft
-            )
+    // One entry per food, even when multiple purchases or recipes share it.
+    val recipesByFood = allRecipeIngredients.groupBy { normalizePantryIngredientName(it.name) }
+        .mapValues { (_, rows) -> rows.mapTo(mutableSetOf()) { it.recipeId } }
+    val ranked = matches.sortedWith(compareBy<RecipeMatch> {
+        when (it.status) {
+            MatchStatus.CAN_MAKE -> 0
+            MatchStatus.ALMOST_READY -> 1
+            MatchStatus.MISSING -> 2
         }
+    }.thenByDescending { it.compatibilityPercent })
 
-    }.sortedWith(
-        compareBy<ExpiringRecipeRecommendation> {
-            it.daysLeft
-        }.thenBy {
-            when (it.match.status) {
-                MatchStatus.CAN_MAKE -> 0
-                MatchStatus.ALMOST_READY -> 1
-                MatchStatus.MISSING -> 2
-            }
-        }.thenByDescending {
-            it.match.compatibilityPercent
-        }
-    )
+    return expiringPantry.sortedBy { it.second }
+        .distinctBy { normalizePantryIngredientName(it.first.name) }
+        .map { (pantry, days) ->
+            val ids = recipesByFood[normalizePantryIngredientName(pantry.name)].orEmpty()
+            ExpiringRecipeRecommendation(ranked.filter { it.recipe.id in ids }, pantry.name, days)
+        }.sortedWith(compareBy<ExpiringRecipeRecommendation> { it.daysLeft }
+            .thenBy { it.recipes.isEmpty() })
 }
 internal fun expiryTipTitle(daysLeft: Long): String = when (daysLeft) {
     0L -> "Son gün!"
@@ -809,19 +807,6 @@ internal fun expiryTipQuestion(ingredient: String): String {
 }
 
 
-private fun normalizeIngredientName(
-    name: String
-): String {
-    return name
-        .trim()
-        .lowercase(Locale.getDefault())
-        .replace("ı", "i")
-        .replace("ş", "s")
-        .replace("ğ", "g")
-        .replace("ü", "u")
-        .replace("ö", "o")
-        .replace("ç", "c")
-}
 
 private fun expiryBadgeText(
     daysLeft: Long
