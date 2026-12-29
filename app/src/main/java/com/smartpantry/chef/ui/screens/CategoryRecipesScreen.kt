@@ -16,8 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.People
@@ -217,23 +215,12 @@ fun CategoryRecipesScreen(
                                     )
                                 }
                             }
-                            IconButton(
-                                onClick = {
-                                    val current = engagements[recipe.id] ?: RecipeEngagement(recipeId = recipe.id)
-                                    val updated = current.copy(isFavorite = !current.isFavorite)
-                                    engagements = engagements + (recipe.id to updated)
-                                    scope.launch { db.recipeEngagementDao().upsert(updated) }
-                                },
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(
-                                    if (engagements[recipe.id]?.isFavorite == true)
-                                        Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    "Favori",
-                                    tint = categoryOrange,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            RecipeBookmark(engagements[recipe.id]?.isFavorite == true, {
+                                val current = engagements[recipe.id] ?: RecipeEngagement(recipeId = recipe.id)
+                                val updated = current.copy(isFavorite = !current.isFavorite)
+                                engagements = engagements + (recipe.id to updated)
+                                scope.launch { db.recipeEngagementDao().upsert(updated) }
+                            })
                         }
                     }
                 }

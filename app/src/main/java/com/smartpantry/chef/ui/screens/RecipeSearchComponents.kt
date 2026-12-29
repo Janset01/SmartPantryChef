@@ -117,7 +117,7 @@ internal fun RecipeFilterDialog(filters: RecipeSearchFilters, onChange: (RecipeS
 }
 
 @Composable
-internal fun RecipeSearchResults(recipes: List<Recipe>, engagements: Map<Int, RecipeEngagement>, filters: RecipeSearchFilters, onClose: () -> Unit, onEditFilters: () -> Unit, onRecipeClick: (Recipe) -> Unit, modifier: Modifier = Modifier) {
+internal fun RecipeSearchResults(recipes: List<Recipe>, engagements: Map<Int, RecipeEngagement>, filters: RecipeSearchFilters, onClose: () -> Unit, onEditFilters: () -> Unit, onRecipeClick: (Recipe) -> Unit, onToggleSaved: (Recipe) -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier
     ) {
@@ -144,7 +144,7 @@ internal fun RecipeSearchResults(recipes: List<Recipe>, engagements: Map<Int, Re
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { recipe ->
                     RecipeSearchCard(recipe, engagements[recipe.id],
-                        onClick = { onRecipeClick(recipe) }, modifier = Modifier.weight(1f))
+                        onClick = { onRecipeClick(recipe) }, onSave = { onToggleSaved(recipe) }, modifier = Modifier.weight(1f))
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -157,7 +157,7 @@ internal fun RecipeSearchResults(recipes: List<Recipe>, engagements: Map<Int, Re
 }
 
 @Composable
-private fun RecipeSearchCard(recipe: Recipe, engagement: RecipeEngagement?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun RecipeSearchCard(recipe: Recipe, engagement: RecipeEngagement?, onClick: () -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier) {
     Card(
         onClick = onClick,
         modifier = modifier,
@@ -182,6 +182,7 @@ private fun RecipeSearchCard(recipe: Recipe, engagement: RecipeEngagement?, onCl
                             .padding(horizontal = 10.dp, vertical = 2.dp))
                 }
             }
+            RecipeBookmark(engagement?.isFavorite == true, onSave, Modifier.align(Alignment.TopEnd))
         }
         Column(Modifier.padding(10.dp)) {
             Text(recipe.name, color = searchInk, fontSize = 15.sp, lineHeight = 19.sp,

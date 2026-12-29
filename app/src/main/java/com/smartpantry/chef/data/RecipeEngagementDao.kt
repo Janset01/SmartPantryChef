@@ -8,6 +8,9 @@ import androidx.room.Query
 @Dao
 interface RecipeEngagementDao {
 
+    @Query("SELECT * FROM recipe_engagement")
+    fun observeAll(): kotlinx.coroutines.flow.Flow<List<RecipeEngagement>>
+
     @Query(
         "SELECT * FROM recipe_engagement " +
                 "WHERE recipeId = :recipeId LIMIT 1"

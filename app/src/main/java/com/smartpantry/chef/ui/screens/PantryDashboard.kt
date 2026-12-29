@@ -143,7 +143,7 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
                             }
                         }
                     }
-                    Surface(shape = RoundedCornerShape(22.dp)) {
+                    Surface(onClick = onShowRecipeSuggestions, shape = RoundedCornerShape(22.dp)) {
                         Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFFFFEFDC), Color(0xFFFFDDC6)))).padding(15.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {

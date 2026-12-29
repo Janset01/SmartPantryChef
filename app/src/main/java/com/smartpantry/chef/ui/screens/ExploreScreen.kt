@@ -205,6 +205,7 @@ fun ExploreScreen(
         }
         if (searchOpen || searchFilters.isActive) {
             RecipeSearchResults(
+                onToggleSaved = toggleFavorite,
                 recipes = searchResults, engagements = engagements, filters = searchFilters,
                 onClose = { search = ""; searchOpen = false; searchFilters = RecipeSearchFilters() },
                 onEditFilters = { filterMenuOpen = true },
@@ -513,18 +514,7 @@ private fun ExplorePhotoCard(
                     else "Yeni tarif", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF402A1D))
                 }
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(5.dp)
-                        .size(32.dp).clip(CircleShape)
-                        .background(Color(0xFFFDFBF8))
-                        .clickable(onClick = onFavoriteClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (engagement?.isFavorite == true) "🍲" else "🥣",
-                        fontSize = 17.sp
-                    )
-                }
+                RecipeBookmark(engagement?.isFavorite == true, onFavoriteClick, Modifier.align(Alignment.TopEnd))
             }
             Column(Modifier.height(65.dp).padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Text(displayRecipeTitle(recipe.name), fontSize = 13.sp,
@@ -635,17 +625,7 @@ private fun ExploreFeaturedRecommendationCard(
                 )
             }
         }
-        Box(
-            Modifier.align(Alignment.TopEnd).padding(10.dp).size(37.dp)
-                .clip(CircleShape).background(Color.White)
-                .clickable(onClick = onFavoriteClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                if (engagement?.isFavorite == true) "🍲" else "🥣",
-                fontSize = 20.sp
-            )
-        }
+        RecipeBookmark(engagement?.isFavorite == true, onFavoriteClick, Modifier.align(Alignment.TopEnd))
     }
 }
 

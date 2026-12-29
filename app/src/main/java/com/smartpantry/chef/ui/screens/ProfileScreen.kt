@@ -1247,18 +1247,7 @@ private fun ProfileRecipeCard(
                             )
                     )
                 }
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(9.dp)
-                        .size(34.dp).clip(CircleShape)
-                        .background(Color(0xFFFFFAF5))
-                        .clickable(onClick = onFavoriteToggle),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (engagement.isFavorite) "🍲" else "🥣",
-                        fontSize = 18.sp
-                    )
-                }
+                RecipeBookmark(engagement.isFavorite, onFavoriteToggle, Modifier.align(Alignment.TopEnd))
             }
             Column(
                 Modifier.fillMaxWidth().clickable(onClick = onClick)

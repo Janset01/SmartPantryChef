@@ -74,6 +74,7 @@ private fun savePlan(context: Context, entries: List<PlannedMeal>) {
 fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) {
     val context = LocalContext.current
     val database = remember(context) { AppDatabase.getDatabase(context) }
+    val (engagements, toggleSaved) = rememberRecipeActions(database)
     val scope = rememberCoroutineScope()
     val savedMenus = rememberSavedMenus(context)
     val today = remember { LocalDate.now() }
@@ -187,7 +188,16 @@ fun WeeklyMealPlannerScreen(onBack: () -> Unit, onOpenShoppingList: () -> Unit) 
                                             modifier = Modifier.size(48.dp))
                                     } else Text("🍽️", fontSize = 26.sp)
                                     Spacer(Modifier.width(8.dp))
-                                    Text(meal.name, Modifier.weight(1f), color = plannerInk)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(meal.name, color = plannerInk)
+                                        if (recipe != null) {
+                                            val engagement = engagements[recipe.id]
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                RecipeScore(engagement)
+                                                RecipeBookmark(engagement?.isFavorite == true, { toggleSaved(recipe) })
+                                            }
+                                        }
+                                    }
                                     Column {
                                         Text(if (meal.done) "Yaptım" else if (meal.cooking) "Yapıyorum" else "Planlandı", fontSize = 11.sp)
                                         if (!meal.done) {

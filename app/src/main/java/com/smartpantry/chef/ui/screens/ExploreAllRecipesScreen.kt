@@ -315,16 +315,7 @@ internal fun CatalogRecipeCard(recipe: Recipe, engagement: RecipeEngagement?, on
                 } else {
                     Icon(Icons.Outlined.Restaurant, null, tint = catalogOrange, modifier = Modifier.size(32.dp))
                 }
-                val saved = engagement?.isFavorite == true
-                Box(Modifier.align(Alignment.TopEnd).size(48.dp).clickable(
-                    onClickLabel = if (saved) "Kaydedilenlerden çıkar" else "Tarifi kaydet",
-                    onClick = onToggleSaved),
-                    contentAlignment = Alignment.TopEnd) {
-                    Box(Modifier.padding(4.dp).size(27.dp).clip(CircleShape).background(Color.White),
-                        contentAlignment = Alignment.Center) {
-                        Text(if (saved) "🍲" else "🥣", fontSize = 16.sp)
-                    }
-                }
+                RecipeBookmark(engagement?.isFavorite == true, onToggleSaved, Modifier.align(Alignment.TopEnd))
             }
             Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
                 Text(recipe.name.replaceFirstChar { it.titlecase(catalogLocale) },

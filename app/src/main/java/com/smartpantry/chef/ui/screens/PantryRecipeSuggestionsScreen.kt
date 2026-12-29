@@ -1,6 +1,12 @@
 package com.smartpantry.chef.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.text.style.TextOverflow
+import com.smartpantry.chef.data.RecipeEngagement
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
@@ -17,7 +23,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,8 +42,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.material3.Text
@@ -132,7 +135,7 @@ fun PantryRecipeSuggestionsScreen(
     val backScale = suggestionPressScale(backPress)
     val context = LocalContext.current
     val database = remember { AppDatabase.getDatabase(context) }
-
+    val (engagements, toggleSaved) = rememberRecipeActions(database)
     val recipeDao = database.recipeDao()
     val ingredientDao = database.ingredientDao()
     val recipeIngredientDao = database.recipeIngredientDao()
@@ -253,28 +256,22 @@ fun PantryRecipeSuggestionsScreen(
         }
 
         if (selectedCategory == null) {
-            Text(
-                "Elimdekilerle Ne Yapabilirim?",
-                modifier = Modifier.semantics { heading() },
-                fontFamily = FontFamily.Serif,
-                fontSize = 34.sp,
-                lineHeight = 38.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFA23C17)
-            )
-            Text(
-                "Stokundaki malzemelere uygun tarifler",
-                modifier = Modifier.padding(vertical = 10.dp),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFF606127)
-            )
+            Text("Bugün ne pişirsem?", Modifier.semantics { heading() },
+                fontFamily = FontFamily.Serif, fontSize = 27.sp, lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold, color = Color(0xFF493028))
         }
-
-        OutlinedTextField(targetPortions, { targetPortions = it.filter(Char::isDigit).take(3) },
-            label = { Text("Kaç porsiyon? (boşsa tarifteki miktar)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Text("Tarif detayındaki kullanım miktarlarını yemeği yaptığında ayrıca onaylayabilirsin.", fontSize = 12.sp, color = Color(0xFF69594D))
-        Spacer(Modifier.height(12.dp))
+        var editPortions by remember { mutableStateOf(false) }
+        TextButton(onClick = { editPortions = !editPortions }) {
+            Text(if (targetPortions.isBlank()) "Porsiyon seç" else "$targetPortions kişilik",
+                color = Color(0xFFA53C17))
+            Text(if (editPortions) "  ▴" else "  ▾")
+        }
+        if (editPortions) {
+            OutlinedTextField(targetPortions, { targetPortions = it.filter(Char::isDigit).take(3) },
+                label = { Text("Kişi sayısı") }, placeholder = { Text("Tarifteki miktar") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Spacer(Modifier.height(12.dp))
+        }
         when {
             loadError != null -> { Text(loadError!!); Button(onClick = { retry++ }) { Text("Tekrar dene") } }
             isLoading -> {
@@ -293,7 +290,7 @@ fun PantryRecipeSuggestionsScreen(
 
             selectedCategory == null -> {
                 CategorySelectionContent(
-                    matches = matches,
+                    matches = matches, engagements = engagements, toggleSaved = toggleSaved,
                     expiringRecommendations = expiringRecommendations,
                     onRecipeClick = onRecipeClick,
                     onCategoryClick = {
@@ -306,7 +303,7 @@ fun PantryRecipeSuggestionsScreen(
 
             else -> {
                 CategoryRecipesContent(
-                    category = selectedCategory!!,
+                    category = selectedCategory!!, engagements = engagements, toggleSaved = toggleSaved,
                     matches = matches,
                     expiringRecommendations = expiringRecommendations,
                     selectedFilter = selectedFilter,
@@ -327,17 +324,35 @@ fun PantryRecipeSuggestionsScreen(
 @Composable
 private fun CategorySelectionContent(
     matches: List<RecipeMatch>,
+    engagements: Map<Int, RecipeEngagement>,
+    toggleSaved: (Recipe) -> Unit,
     expiringRecommendations: List<ExpiringRecipeRecommendation>,
     onRecipeClick: (Recipe) -> Unit,
     onCategoryClick: (MealCategory) -> Unit
 ) {
 
-    if (expiringRecommendations.isNotEmpty()) {
-        ExpiringRecipesSection(
-            recommendations = expiringRecommendations,
-            onRecipeClick = onRecipeClick
-        )
+    if (matches.isNotEmpty()) {
+        Text(if (expiringRecommendations.isEmpty()) "Stoklarına en uygun tarifler" else "Önce bunları tüket",
+            fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF493028))
+        Spacer(Modifier.height(10.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (expiringRecommendations.isEmpty()) {
+                items(matches.take(6), key = { it.recipe.id }) { match ->
+                    val recipe = match.recipe
+                    SuggestionCard(match, engagements[recipe.id], { toggleSaved(recipe) },
+                        { onRecipeClick(recipe) }, Modifier.width(196.dp), null)
+                }
+            }
+            items(expiringRecommendations.distinctBy { it.match.recipe.id }, key = { it.match.recipe.id }) { item ->
+                val recipe = item.match.recipe
+                SuggestionCard(item.match, engagements[recipe.id], { toggleSaved(recipe) },
+                    { onRecipeClick(recipe) }, Modifier.width(196.dp),
+                    "${item.ingredientName} · ${expiryBadgeText(item.daysLeft)}")
+            }
+        }
         Spacer(Modifier.height(20.dp))
+        Text("Kategoriler", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF493028))
+        Spacer(Modifier.height(10.dp))
     }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -418,6 +433,8 @@ private fun MealCategoryCard(
 @Composable
 private fun CategoryRecipesContent(
     category: MealCategory,
+    engagements: Map<Int, RecipeEngagement>,
+    toggleSaved: (Recipe) -> Unit,
     matches: List<RecipeMatch>,
     expiringRecommendations: List<ExpiringRecipeRecommendation>,
     selectedFilter: SuggestionFilter,
@@ -481,13 +498,6 @@ private fun CategoryRecipesContent(
 
     Spacer(modifier = Modifier.height(5.dp))
 
-    Text(
-        text = "Stoklarına ve son kullanma tarihine göre akıllıca sıralandı",
-        fontSize = 14.sp,
-        color = Color.Gray
-    )
-
-    Spacer(modifier = Modifier.height(14.dp))
 
     OutlinedTextField(
         value = search,
@@ -576,213 +586,47 @@ private fun CategoryRecipesContent(
 
     } else {
 
-        filteredMatches
-            .forEachIndexed { index, match ->
-
-                CompactRecipeCard(
-                    match = match,
-                    expiringDaysLeft = urgentDaysByRecipeId[match.recipe.id],
-                    rank =
-                        if (selectedFilter == SuggestionFilter.BEST) {
-                            index + 1
-                        } else {
-                            null
-                        },
-                    onClick = {
-                        onRecipeClick(match.recipe)
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
+        val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
+        filteredMatches.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { match ->
+                    val recipe = match.recipe
+                    SuggestionCard(match, engagements[recipe.id], { toggleSaved(recipe) },
+                        { onRecipeClick(recipe) }, Modifier.weight(1f),
+                        urgentDaysByRecipeId[recipe.id]?.let { "Öncelikli · ${expiryBadgeText(it)}" })
+                }
+                if (row.size < columns) Spacer(Modifier.weight(1f))
             }
+            Spacer(Modifier.height(12.dp))
+        }
     }
 }
 
 @Composable
-private fun CompactRecipeCard(
-    match: RecipeMatch,
-    expiringDaysLeft: Long?,
-    rank: Int?,
-    onClick: () -> Unit
+private fun SuggestionCard(
+    match: RecipeMatch, engagement: RecipeEngagement?, onSave: () -> Unit,
+    onClick: () -> Unit, modifier: Modifier, urgency: String?
 ) {
     val recipe = match.recipe
-    val medal = when (rank) {
-        1 -> "🥇 "
-        2 -> "🥈 "
-        3 -> "🥉 "
-        else -> ""
-    }
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+    Card(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val placeholder = painterResource(R.drawable.ic_recipe_plate)
-            AsyncImage(
-                model = recipe.imageUri?.takeIf { it.isNotBlank() },
-                contentDescription = null,
-                placeholder = placeholder,
-                error = placeholder,
-                fallback = placeholder,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(78.dp).clip(RoundedCornerShape(13.dp)).background(peach)
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "$medal${recipe.name}",
-                    fontSize = 17.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF493028)
-                )
-                Text(
-                    when (match.status) {
-                        MatchStatus.CAN_MAKE -> "✅ Evde her şey var"
-                        MatchStatus.ALMOST_READY, MatchStatus.MISSING ->
-                            "🛒 ${match.missingIngredients.size} malzeme eksik"
-                    },
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (match.status == MatchStatus.CAN_MAKE) Color(0xFF436227) else Color(0xFF99401C)
-                )
-                Text(
-                    "⏱ ${recipe.preparationTime}  •  ${recipe.servings}",
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
-                    color = Color(0xFF69594D)
-                )
-            }
-            Text(
-                "%${match.compatibilityPercent}",
-                modifier = Modifier.background(sage, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF435123)
-            )
+        border = BorderStroke(1.dp, Color(0xFFF1E3D9))) {
+        Box(Modifier.fillMaxWidth().height(116.dp).background(Color(0xFFFFE9D8))) {
+            val plate = painterResource(R.drawable.ic_recipe_plate)
+            AsyncImage(model = recipe.imageUri, contentDescription = null,
+                placeholder = plate, fallback = plate, error = plate,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            RecipeScore(engagement, Modifier.align(Alignment.TopStart).padding(10.dp))
+            RecipeBookmark(engagement?.isFavorite == true, onSave, Modifier.align(Alignment.TopEnd))
         }
-        if (expiringDaysLeft != null) {
-            Text(
-                when (expiringDaysLeft) {
-                    0L -> "♻️ Bugün tüketilmesi gereken malzeme kullanıyor"
-                    1L -> "♻️ 1 gün içinde tüketilmesi gereken malzeme kullanıyor"
-                    else -> "♻️ $expiringDaysLeft gün içinde tüketilmesi gereken malzeme kullanıyor"
-                },
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF99401C)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExpiringRecipesSection(
-    recommendations: List<ExpiringRecipeRecommendation>,
-    onRecipeClick: (Recipe) -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFFFFE8D4)
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp)
-        ) {
-            Text(
-                text = "♻️ Önce Bunları Tüket",
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF493028)
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "Önümüzdeki 5 gün içinde tüketmen iyi olacak malzemeleri değerlendirebileceğin tarifler.",
-                fontSize = 14.sp,
-                color = Color.Gray
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            recommendations
-                .take(3)
-                .forEach { recommendation ->
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onRecipeClick(recommendation.match.recipe)
-                            },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.White
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = recommendation.match.recipe.name,
-                                    modifier = Modifier.weight(1f),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF493028)
-                                )
-
-                                Text(
-                                    text = expiryBadgeText(
-                                        recommendation.daysLeft
-                                    ),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF7A5A21)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(5.dp))
-
-                            Text(
-                                text = expiryDescription(
-                                    ingredientName = recommendation.ingredientName,
-                                    daysLeft = recommendation.daysLeft
-                                ),
-                                fontSize = 13.sp,
-                                color = Color(0xFFE66A26)
-                            )
-
-                            Spacer(modifier = Modifier.height(5.dp))
-
-                            Text(
-                                text = "Uygunluk: %${recommendation.match.compatibilityPercent}",
-                                fontSize = 12.sp,
-                                color = Color.Gray
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(recipe.name, fontWeight = FontWeight.Bold, color = Color(0xFF493028),
+                fontSize = 16.sp, lineHeight = 20.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (urgency != null) Text(urgency, fontSize = 12.sp, lineHeight = 16.sp,
+                color = Color(0xFFA53C17), fontWeight = FontWeight.SemiBold)
+            val ready = match.status == MatchStatus.CAN_MAKE
+            Text(if (ready) "Tüm malzemeler var" else "%${match.compatibilityPercent} uyum · ${match.missingIngredients.size} eksik",
+                color = if (ready) Color(0xFF436227) else Color(0xFF69594D), fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
 }
@@ -908,17 +752,6 @@ private fun expiryBadgeText(
         0L -> "BUGÜN"
         1L -> "1 GÜN"
         else -> "$daysLeft GÜN"
-    }
-}
-
-private fun expiryDescription(
-    ingredientName: String,
-    daysLeft: Long
-): String {
-    return when (daysLeft) {
-        0L -> "$ingredientName bugün tüketilmeli."
-        1L -> "$ingredientName için 1 gün kaldı."
-        else -> "$ingredientName için $daysLeft gün kaldı."
     }
 }
 

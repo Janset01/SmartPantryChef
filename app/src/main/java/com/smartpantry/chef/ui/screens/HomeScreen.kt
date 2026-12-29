@@ -297,6 +297,10 @@ fun HomeScreen(
                             }
                             .clickable { onFeaturedRecipesClick() }
                     ) {
+                        Column(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalAlignment = Alignment.End) {
+                            RecipeBookmark(engagements[activeRecipe.id]?.isFavorite == true, { toggleFavorite(activeRecipe) })
+                            RecipeScore(engagements[activeRecipe.id])
+                        }
                         Row(
                             Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 62.dp),
                             horizontalArrangement = Arrangement.Center
@@ -510,15 +514,8 @@ fun HomeScreen(
                                 color = Color.White
                             )
                         }
-                        Box(
-                            Modifier.align(Alignment.TopEnd).padding(10.dp).size(37.dp)
-                                .clip(CircleShape).background(Color.White)
-                                .clickable { toggleFavorite(recipe) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(if (engagements[recipe.id]?.isFavorite == true) "🍲" else "🥣",
-                                fontSize = 20.sp)
-                        }
+                        RecipeBookmark(engagements[recipe.id]?.isFavorite == true, { toggleFavorite(recipe) },
+                            Modifier.align(Alignment.TopEnd).padding(4.dp))
                     }
                 }
             }
@@ -625,6 +622,7 @@ fun HomeScreen(
         }
         if (searchOpen || search.isNotBlank() || searchFilters.isActive) {
             RecipeSearchResults(
+                onToggleSaved = toggleFavorite,
                 recipes = filteredHomeRecipes, engagements = engagements, filters = searchFilters,
                 onClose = {
                     searchOpen = false; search = ""; filtersOpen = false
