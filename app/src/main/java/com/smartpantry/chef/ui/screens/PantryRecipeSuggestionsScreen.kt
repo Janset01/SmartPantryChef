@@ -1,5 +1,13 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.BorderStroke
 import android.os.Build
 import coil3.ImageLoader
@@ -269,14 +277,22 @@ fun PantryRecipeSuggestionsScreen(
             Text("Bugün ne pişirsem?", Modifier.semantics { heading() },
                 fontFamily = FontFamily.Serif, fontSize = 27.sp, lineHeight = 32.sp,
                 fontWeight = FontWeight.Bold, color = Color(0xFF493028))
-            Text("Bu tarifleri stoklarındaki malzemelere göre öneriyoruz.",
-                Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF52612C))
         }
         var editPortions by remember { mutableStateOf(false) }
-        TextButton(onClick = { editPortions = !editPortions }) {
-            Text(if (targetPortions.isBlank()) "Porsiyon seç" else "$targetPortions kişilik",
-                color = Color(0xFFA53C17))
-            Text(if (editPortions) "  ▴" else "  ▾")
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (selectedCategory == null) {
+                Text("Stoklarına göre öneriler",
+                    Modifier.weight(1f, fill = false).background(Color(0xFFEAF0D9), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF465820))
+            }
+            TextButton(onClick = { editPortions = !editPortions },
+                colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFFFEADB), contentColor = Color(0xFF923808))) {
+                Text(if (targetPortions.isBlank()) "Porsiyon seç" else "$targetPortions kişilik")
+                Text(if (editPortions) "  ▴" else "  ▾")
+            }
         }
         if (editPortions) {
             OutlinedTextField(targetPortions, { targetPortions = it.filter(Char::isDigit).take(3) },
@@ -375,22 +391,22 @@ private fun CategorySelectionContent(
                     }
                 }
                 if (list.canScrollBackward || list.canScrollForward) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF913707))
-                        if (list.canScrollBackward) {
-                            TextButton(colors = colors, onClick = {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center) {
+                        for (forward in listOf(false, true)) {
+                            val enabled = if (forward) list.canScrollForward else list.canScrollBackward
+                            IconButton(enabled = enabled, onClick = {
                                 scope.launch {
-                                    list.animateScrollToItem((list.firstVisibleItemIndex - 1).coerceAtLeast(0))
+                                    val target = list.firstVisibleItemIndex + if (forward) 1 else -1
+                                    list.animateScrollToItem(target.coerceAtLeast(0))
                                 }
-                            }) { Text("← Önceki") }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        if (list.canScrollForward) {
-                            TextButton(colors = colors, onClick = {
-                                scope.launch {
-                                    list.animateScrollToItem(list.firstVisibleItemIndex + 1)
-                                }
-                            }) { Text("Diğer tarifler  →", fontWeight = FontWeight.SemiBold) }
+                            }) {
+                                Icon(if (forward) Icons.Default.ChevronRight else Icons.Default.ChevronLeft,
+                                    if (forward) "Diğer tarifler" else "Önceki tarifler",
+                                    Modifier.size(32.dp).background(if (enabled) Color(0xFFA43E12) else Color.White, CircleShape)
+                                        .padding(4.dp),
+                                    tint = if (enabled) Color.White else Color(0xFFAA9180))
+                            }
                         }
                     }
                 }
@@ -439,10 +455,18 @@ private fun ExpiryTip() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text("Önce bunları tüket", fontSize = 18.sp, lineHeight = 22.sp,
+        Column(Modifier.weight(1f).drawBehind {
+            val y = size.height * 0.58f
+            drawPath(Path().apply {
+                moveTo(size.width - 2.dp.toPx(), y - 10.dp.toPx())
+                lineTo(size.width + 13.dp.toPx(), y + 4.dp.toPx())
+                lineTo(size.width - 2.dp.toPx(), y + 6.dp.toPx())
+                close()
+            }, Color.White)
+        }.background(Color.White, RoundedCornerShape(20.dp)).padding(14.dp)) {
+            Text("Önce bunları tüket", fontSize = 17.sp, lineHeight = 21.sp,
                 fontWeight = FontWeight.Bold, color = Color(0xFF873309))
-            Text("Bu tariflerde, son kullanma tarihine 5 gün veya daha az kalan ürünlerini değerlendirebilirsin.",
+            Text("Tarihi 5 gün içinde dolacak ürünlerinle ne pişirelim?",
                 Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFF583820))
         }
         AsyncImage(model = R.raw.hop_hop_tencere, imageLoader = gifLoader,
@@ -568,7 +592,7 @@ private fun CategoryRecipesContent(
         color = Color(0xFF493028)
     )
 
-    Text("Tarifler stoklarındaki malzemelere ve son kullanma tarihlerine göre sıralanır.",
+    Text("Stoklarına ve son kullanma tarihlerine göre sıralandı.",
         Modifier.padding(top = 4.dp, bottom = 10.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF52612C))
 
     OutlinedTextField(
@@ -694,7 +718,9 @@ private fun SuggestionCard(
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(recipe.name, fontWeight = FontWeight.Bold, color = Color(0xFF493028),
                 fontSize = 16.sp, lineHeight = 20.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (urgency != null) Text(urgency, fontSize = 12.sp, lineHeight = 16.sp,
+            if (urgency != null) Text(urgency,
+                Modifier.background(Color(0xFFFFEDE0), RoundedCornerShape(12.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
+                fontSize = 12.sp, lineHeight = 16.sp,
                 color = Color(0xFFA53C17), fontWeight = FontWeight.SemiBold)
             val ready = match.status == MatchStatus.CAN_MAKE
             Text(if (ready) "Tüm malzemeler evde var" else "Stok uyumu %${match.compatibilityPercent} · ${match.missingIngredients.size} eksik",
