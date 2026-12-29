@@ -11,6 +11,10 @@ import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
+import com.smartpantry.chef.data.isUsableForCooking
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -47,7 +51,7 @@ import com.smartpantry.chef.ui.screens.RecipeDetailScreen
 import com.smartpantry.chef.ui.screens.ShoppingListScreen
 
 @Composable
-fun MainScreen() {
+fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
     val context = LocalContext.current
     val database = remember(context) { AppDatabase.getDatabase(context) }
 
@@ -102,6 +106,33 @@ fun MainScreen() {
         showReceiptScanner = false
         showBarcodeScanner = false
         showPackageScanner = false
+    }
+
+    var openStocks by remember { mutableStateOf(false) }
+    val atHome = selectedIndex == 0 && selectedRecipe == null && selectedMenuCollection == null &&
+        !showCategoryScreen && !showProfessionalKitchen && !showPantrySuggestions &&
+        !showShoppingList && !showWeeklyPlanner && !showReceiptScanner && !showBarcodeScanner && !showPackageScanner
+    if (checkStock && atHome) {
+        var showReminder by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (database.ingredientDao().getAllIngredients().any { it.isUsableForCooking() }) {
+                showReminder = true
+            } else onStockChecked()
+        }
+        if (showReminder) AlertDialog(
+            onDismissRequest = onStockChecked,
+            icon = { Icon(Icons.Default.Kitchen, contentDescription = null) },
+            title = { Text("Stoklarından bir ürün kullandın mı?") },
+            text = { Text("Evde kullandığın ürünleri henüz kaydetmediysen önce stoklarını güncelle. Her ürün için “Kullandım”a dokunup miktarı gir. “Yaptım” ile kaydettiğin malzemeleri tekrar düşmene gerek yok.") },
+            confirmButton = {
+                Button(onClick = {
+                    onStockChecked()
+                    openStocks = true
+                    selectRoot(3)
+                }) { Text("Stokları güncelle") }
+            },
+            dismissButton = { TextButton(onClick = onStockChecked) { Text("Şimdi değil") } }
+        )
     }
 
     BackHandler(enabled = selectedIndex != 0 || selectedRecipe != null || selectedMenuCollection != null ||
@@ -384,6 +415,8 @@ fun MainScreen() {
                         2 -> AddRecipeScreen()
 
                         3 -> PantryScreen(
+                            openStocks = openStocks,
+                            onStocksOpened = { openStocks = false },
                             onProfile = { selectRoot(4) },
                             onShowRecipeSuggestions = {
                                 pantrySuggestionFilter = "BEST"

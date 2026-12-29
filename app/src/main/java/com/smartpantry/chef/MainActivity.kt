@@ -22,8 +22,30 @@ import android.util.Log
 import com.smartpantry.chef.ui.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
+    private var checkStock by mutableStateOf(true)
+    private var stoppedAt: Long? = null
+
+    override fun onStop() {
+        stoppedAt = android.os.SystemClock.elapsedRealtime()
+        super.onStop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        stoppedAt?.let {
+            if (android.os.SystemClock.elapsedRealtime() - it >= 30 * 60_000L) checkStock = true
+        }
+        stoppedAt = null
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("checkStock", checkStock)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        checkStock = savedInstanceState?.getBoolean("checkStock", true) ?: true
         enableEdgeToEdge()
 
         setContent {
@@ -39,7 +61,7 @@ class MainActivity : ComponentActivity() {
                     }
                     demoReady = true
                 }
-                if (demoReady) MainScreen()
+                if (demoReady) MainScreen(checkStock) { checkStock = false }
                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }

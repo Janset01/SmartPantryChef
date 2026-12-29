@@ -1169,6 +1169,9 @@ private fun SingleRecipeForm(initialCategory: String = "Kategori Seç", draftId:
             )
         }
 
+        Text("Tarifi kaydetmek stoklarını değiştirmez. Yemeği hazırladığında tariften “Yemeği Yaptım”ı seçip miktarları onayla.",
+            fontSize = 13.sp, color = Color(0xFF654D40))
+
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             OutlinedButton(onClick = { if (step > 0) step-- else onBack() }) { Text("Geri") }
