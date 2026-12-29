@@ -1,6 +1,12 @@
 package com.smartpantry.chef.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -334,11 +340,10 @@ private fun CategorySelectionContent(
 ) {
 
     if (matches.isNotEmpty()) {
-        Text(if (expiringRecommendations.isEmpty()) "Stoklarına en uygun tarifler" else "Önce bunları tüket",
-            fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF493028))
         if (expiringRecommendations.isNotEmpty()) {
-            Text("Bugün veya önümüzdeki 5 gün içinde tarihi dolacak ürünlerini bu tariflerde değerlendirebilirsin.",
-                Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF69594D))
+            ExpiryTip()
+        } else {
+            Text("Stoklarına en uygun tarifler", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF493028))
         }
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -380,6 +385,37 @@ private fun CategorySelectionContent(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ExpiryTip() {
+    val hop = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        for (height in listOf(9f, 5f, 2f)) {
+            hop.animateTo(height, tween(210, easing = LinearOutSlowInEasing))
+            hop.animateTo(0f, tween(170, easing = FastOutLinearInEasing))
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().background(
+            Brush.horizontalGradient(listOf(Color(0xFFFFE1BE), Color(0xFFFFF0D4))),
+            RoundedCornerShape(20.dp)
+        ).padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Image(painterResource(R.drawable.pantry_pot), contentDescription = null,
+            modifier = Modifier.size(64.dp).graphicsLayer {
+                translationY = -hop.value.dp.toPx()
+                rotationZ = -hop.value * 0.8f
+            })
+        Column(Modifier.weight(1f)) {
+            Text("Önce bunları tüket", fontSize = 18.sp, lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold, color = Color(0xFF873309))
+            Text("Bu tariflerde, bugün veya önümüzdeki 5 gün içinde tarihi dolacak ürünlerini kullanabilirsin.",
+                Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFF583820))
         }
     }
 }

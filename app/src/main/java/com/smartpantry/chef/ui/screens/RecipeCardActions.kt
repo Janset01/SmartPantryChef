@@ -3,9 +3,8 @@ package com.smartpantry.chef.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.room.withTransaction
@@ -44,12 +43,11 @@ internal fun rememberRecipeActions(db: AppDatabase): RecipeActions {
 @Composable
 internal fun RecipeBookmark(saved: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconToggleButton(checked = saved, onCheckedChange = { onClick() }, modifier = modifier.size(48.dp)) {
-        Icon(
-            if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-            if (saved) "Kaydedilenlerden çıkar" else "Tarifi kaydet",
-            Modifier.size(34.dp).background(Color.White, CircleShape).padding(6.dp),
-            tint = if (saved) Color(0xFFBD410C) else Color(0xFF493028)
-        )
+        Box(Modifier.size(36.dp).background(Color.White, CircleShape).clearAndSetSemantics {
+            contentDescription = if (saved) "Kaydedilenlerden çıkar" else "Tarifi kaydet"
+        }, contentAlignment = Alignment.Center) {
+            Text(if (saved) "🍲" else "🥣", fontSize = 20.sp, lineHeight = 24.sp)
+        }
     }
 }
 
