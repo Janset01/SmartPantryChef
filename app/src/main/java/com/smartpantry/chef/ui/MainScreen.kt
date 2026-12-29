@@ -109,6 +109,9 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
     }
 
     var openStocks by remember { mutableStateOf(false) }
+    var openAdd by remember { mutableStateOf(false) }
+    var suggestionServings by remember(showPantrySuggestions) { mutableStateOf<Int?>(null) }
+    val suggestionState = if (showPantrySuggestions) rememberSaveableStateHolder() else null
     val atHome = selectedIndex == 0 && selectedRecipe == null && selectedMenuCollection == null &&
         !showCategoryScreen && !showProfessionalKitchen && !showPantrySuggestions &&
         !showShoppingList && !showWeeklyPlanner && !showReceiptScanner && !showBarcodeScanner && !showPackageScanner
@@ -271,6 +274,7 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
 
                         RecipeDetailScreen(
                             recipe = selectedRecipe!!,
+                            initialServings = suggestionServings,
 
                             onBack = {
                                 selectedRecipe = null
@@ -357,15 +361,19 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
                     )
                 }
 
-                showPantrySuggestions -> {
-
+                suggestionState != null -> suggestionState.SaveableStateProvider("suggestions") {
                     PantryRecipeSuggestionsScreen(
                         initialFilter = pantrySuggestionFilter,
+                        onAddStock = {
+                            selectRoot(3)
+                            openAdd = true
+                        },
                         onBack = {
                             showPantrySuggestions = false
                         },
 
-                        onRecipeClick = { recipe ->
+                        onRecipeClick = { recipe, portions ->
+                            suggestionServings = portions
                             selectedRecipe = recipe
                         }
                     )
@@ -415,6 +423,8 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
                         2 -> AddRecipeScreen()
 
                         3 -> PantryScreen(
+                            openAdd = openAdd,
+                            onAddOpened = { openAdd = false },
                             openStocks = openStocks,
                             onStocksOpened = { openStocks = false },
                             onProfile = { selectRoot(4) },

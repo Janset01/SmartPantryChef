@@ -70,6 +70,7 @@ import java.util.Locale
 @Composable
 fun RecipeDetailScreen(
     recipe: Recipe,
+    initialServings: Int? = null,
     onBack: () -> Unit,
     onEdit: () -> Unit
 ) {
@@ -98,7 +99,9 @@ fun RecipeDetailScreen(
     }
 
     val baseServings = remember(recipe.servings) { recipeServingCount(recipe.servings) }
-    var servings by rememberSaveable(recipe.id, baseServings) { mutableStateOf(baseServings ?: 1) }
+    var servings by rememberSaveable(recipe.id, baseServings, initialServings) {
+        mutableStateOf(initialServings?.takeIf { it > 0 && baseServings != null } ?: baseServings ?: 1)
+    }
     var originalIngredients by remember(recipe.id) { mutableStateOf<List<RecipeIngredient>>(emptyList()) }
     val structuredIngredients = remember(originalIngredients, baseServings, servings) {
         portionIngredients(originalIngredients, baseServings, servings)

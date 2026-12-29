@@ -1,5 +1,14 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.input.KeyboardType
+import com.smartpantry.chef.data.isUsableForCooking
 import androidx.compose.runtime.key
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.CircleShape
@@ -148,13 +157,13 @@ private fun suggestionPressScale(source: MutableInteractionSource): Float {
 @Composable
 fun PantryRecipeSuggestionsScreen(
     onBack: () -> Unit,
-    onRecipeClick: (Recipe) -> Unit,
-    initialFilter: String = "BEST"
+    onRecipeClick: (Recipe, Int?) -> Unit,
+    onAddStock: () -> Unit,
+    initialFilter: String = "BEST",
+    database: AppDatabase = AppDatabase.getDatabase(LocalContext.current)
 ) {
     val backPress = remember { MutableInteractionSource() }
     val backScale = suggestionPressScale(backPress)
-    val context = LocalContext.current
-    val database = remember { AppDatabase.getDatabase(context) }
     val (engagements, toggleSaved) = rememberRecipeActions(database)
     val recipeDao = database.recipeDao()
     val ingredientDao = database.ingredientDao()
@@ -168,17 +177,24 @@ fun PantryRecipeSuggestionsScreen(
         mutableStateOf(true)
     }
 
-    var selectedCategory by remember {
-        mutableStateOf<MealCategory?>(if (initialFilter != "BEST") MealCategory("*", "Tüm tarifler", "🍽️") else null)
+    var categoryKey by rememberSaveable {
+        mutableStateOf<String?>(if (initialFilter != "BEST") "*" else null)
     }
-
-    var selectedFilter by remember {
+    val selectedCategory = categoryKey?.let { value ->
+        if (value == "*") MealCategory("*", "Tüm tarifler", "🍽️")
+        else mealCategories.find { it.databaseValue == value } ?: MealCategory(value, value, "🍴")
+    }
+    var hasStock by remember { mutableStateOf(false) }
+    var hasUsableStock by remember { mutableStateOf(false) }
+    var selectedFilter by rememberSaveable {
         mutableStateOf(runCatching { SuggestionFilter.valueOf(initialFilter) }.getOrDefault(SuggestionFilter.BEST))
     }
     var loadError by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableStateOf(0) }
-    var targetPortions by remember { mutableStateOf("") }
-    var categorySearch by remember { mutableStateOf("") }
+    var targetPortions by rememberSaveable { mutableStateOf("") }
+    var categorySearch by rememberSaveable { mutableStateOf("") }
+    val portions = targetPortions.toIntOrNull()?.takeIf { it > 0 }
+    val openRecipe: (Recipe) -> Unit = { onRecipeClick(it, portions) }
     var expiringRecommendations by remember {
         mutableStateOf<List<ExpiringRecipeRecommendation>>(emptyList())
     }
@@ -189,6 +205,8 @@ fun PantryRecipeSuggestionsScreen(
         try {
         val recipes = recipeDao.getAllRecipes()
         val pantryIngredients = ingredientDao.getAllIngredients()
+        hasStock = pantryIngredients.any { it.remainingQuantity > 0 }
+        hasUsableStock = pantryIngredients.any { it.isUsableForCooking() }
         val allRecipeIngredients =
             recipeIngredientDao.getAllRecipeIngredients()
 
@@ -201,11 +219,9 @@ fun PantryRecipeSuggestionsScreen(
 
                 RecipeMatcher.matchRecipe(
                     recipe = recipe,
-                    recipeIngredients = ingredientsForRecipe.map { row ->
-                        val original = Regex("[0-9]+").find(recipe.servings)?.value?.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0
-                        val portions = targetPortions.toDoubleOrNull()?.takeIf { it > 0 } ?: original
-                        row.copy(quantity = row.quantity * portions / original)
-                    },
+                    recipeIngredients = portions?.let {
+                        portionIngredients(ingredientsForRecipe, recipeServingCount(recipe.servings), it)
+                    } ?: ingredientsForRecipe,
                     pantryIngredients = pantryIngredients
                 )
             }
@@ -238,11 +254,18 @@ fun PantryRecipeSuggestionsScreen(
         finally { isLoading = false }
     }
 
-    val categoriesScroll = rememberScrollState()
-    val recipesScroll = rememberScrollState()
-    LaunchedEffect(selectedCategory) {
-        if (selectedCategory != null) recipesScroll.scrollTo(0)
+    fun backToCategories() {
+        categoryKey = null
+        selectedFilter = SuggestionFilter.BEST
+        categorySearch = ""
     }
+    BackHandler(enabled = selectedCategory != null) { backToCategories() }
+    if (isLoading && matches.isEmpty()) {
+        Text("Tarifler kontrol ediliyor…", Modifier.padding(16.dp))
+        return
+    }
+    val categoriesScroll = rememberScrollState()
+    val recipesScroll = key(categoryKey) { rememberScrollState() }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -252,15 +275,7 @@ fun PantryRecipeSuggestionsScreen(
     ) {
 
         TextButton(
-            onClick = {
-                if (selectedCategory == null) {
-                    onBack()
-                } else {
-                    selectedCategory = null
-                    selectedFilter = SuggestionFilter.BEST
-                    categorySearch = ""
-                }
-            },
+            onClick = { if (selectedCategory == null) onBack() else backToCategories() },
             interactionSource = backPress,
             modifier = Modifier.graphicsLayer { scaleX = backScale; scaleY = backScale },
             shape = RoundedCornerShape(18.dp),
@@ -280,7 +295,7 @@ fun PantryRecipeSuggestionsScreen(
                 fontFamily = FontFamily.Serif, fontSize = 27.sp, lineHeight = 32.sp,
                 fontWeight = FontWeight.Bold, color = Color(0xFF493028))
         }
-        var editPortions by remember { mutableStateOf(false) }
+        var editPortions by rememberSaveable { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -297,21 +312,19 @@ fun PantryRecipeSuggestionsScreen(
             }
         }
         if (editPortions) {
-            OutlinedTextField(targetPortions, { targetPortions = it.filter(Char::isDigit).take(3) },
+            OutlinedTextField(targetPortions, { targetPortions = it.filter { c -> c in '0'..'9' }.trimStart('0').take(3) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 label = { Text("Kişi sayısı") }, placeholder = { Text("Tarifteki miktar") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
             Spacer(Modifier.height(12.dp))
         }
         when {
             loadError != null -> { Text(loadError!!); Button(onClick = { retry++ }) { Text("Tekrar dene") } }
-            isLoading -> {
-                Text(
-                    text = "🍳 Tarifler kontrol ediliyor...",
-                    fontSize = 18.sp,
-                    color = Color(0xFF8B7061)
-                )
+            !hasUsableStock -> {
+                SmallInfoCard(if (hasStock) "Stoklarında kullanılabilir ürün kalmadı. Yeni alışlarını ekle."
+                    else "Stokların boş. Evindeki ürünleri ekle, sana uygun tarifleri bulalım.")
+                Button(onClick = onAddStock) { Text("Ürün ekle") }
             }
-
             matches.isEmpty() && expiringRecommendations.isEmpty() -> {
                 SmallInfoCard(
                     text = "Henüz karşılaştırabileceğim miktarlı bir tarif yok. Önce bir tarif ekleyebilirsin. 🍳"
@@ -322,9 +335,9 @@ fun PantryRecipeSuggestionsScreen(
                 CategorySelectionContent(
                     matches = matches, engagements = engagements, toggleSaved = toggleSaved,
                     expiringRecommendations = expiringRecommendations,
-                    onRecipeClick = onRecipeClick,
+                    onRecipeClick = openRecipe,
                     onCategoryClick = {
-                        selectedCategory = it
+                        categoryKey = it.databaseValue
                         selectedFilter = SuggestionFilter.BEST
                         categorySearch = ""
                     }
@@ -333,7 +346,7 @@ fun PantryRecipeSuggestionsScreen(
 
             else -> {
                 CategoryRecipesContent(
-                    category = selectedCategory!!, engagements = engagements, toggleSaved = toggleSaved,
+                    category = selectedCategory, engagements = engagements, toggleSaved = toggleSaved,
                     matches = matches,
                     expiringRecommendations = expiringRecommendations,
                     selectedFilter = selectedFilter,
@@ -342,7 +355,7 @@ fun PantryRecipeSuggestionsScreen(
                     onFilterChange = {
                         selectedFilter = it
                     },
-                    onRecipeClick = onRecipeClick
+                    onRecipeClick = openRecipe
                 )
             }
         }
@@ -371,14 +384,18 @@ private fun CategorySelectionContent(
             val cardWidth = if (maxWidth < 300.dp || LocalDensity.current.fontScale > 1.2f)
                 maxWidth * 0.84f else (maxWidth - 10.dp) / 2
             val count = expiringRecommendations.size
-            var index by remember(expiringRecommendations) { mutableStateOf(0) }
-            var paused by remember(expiringRecommendations) { mutableStateOf(false) }
+            var activeFood by rememberSaveable { mutableStateOf<String?>(null) }
+            var paused by rememberSaveable { mutableStateOf(false) }
+            val index = expiringRecommendations.indexOfFirst { it.ingredientName == activeFood }.coerceAtLeast(0)
             val current = expiringRecommendations.getOrNull(index)
             val list = key(current?.ingredientName) { rememberLazyListState() }
-            LaunchedEffect(current, paused, list.isScrollInProgress) {
+            fun nextFood() {
+                activeFood = expiringRecommendations[(index + 1) % count].ingredientName
+            }
+            LaunchedEffect(current, paused, list.isScrollInProgress, count) {
                 if (count > 1 && !paused && !list.isScrollInProgress) {
                     delay(8_000L)
-                    index = (index + 1) % count
+                    nextFood()
                 }
             }
             Column {
@@ -391,7 +408,7 @@ private fun CategorySelectionContent(
                                 Text(if (paused) "▶ Devam et" else "Ⅱ Duraklat", color = Color(0xFF873309))
                             }
                             Text("${index + 1} / $count", fontSize = 13.sp, color = Color(0xFF583820))
-                            TextButton(onClick = { index = (index + 1) % count }) {
+                            TextButton(onClick = { nextFood() }) {
                                 Text("Sonraki ürün →", color = Color(0xFF873309))
                             }
                         }
@@ -404,7 +421,13 @@ private fun CategorySelectionContent(
                     fontWeight = FontWeight.Bold, color = Color(0xFF493028))
                 Spacer(Modifier.height(8.dp))
                 val scope = rememberCoroutineScope()
-                LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.pointerInput(count) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            if (count > 1) paused = true
+                        }
+                    }) {
                     items(current?.recipes ?: matches.take(6), key = { it.recipe.id }) { match ->
                         val recipe = match.recipe
                         SuggestionCard(match, engagements[recipe.id], { toggleSaved(recipe) },
@@ -418,6 +441,7 @@ private fun CategorySelectionContent(
                         for (forward in listOf(false, true)) {
                             val enabled = if (forward) list.canScrollForward else list.canScrollBackward
                             IconButton(enabled = enabled, onClick = {
+                                if (count > 1) paused = true
                                 scope.launch {
                                     val target = list.firstVisibleItemIndex + if (forward) 1 else -1
                                     list.animateScrollToItem(target.coerceAtLeast(0))
@@ -685,7 +709,8 @@ private fun CategoryRecipesContent(
     if (categoryMatches.isEmpty()) {
 
         SmallInfoCard(
-            text = "Bu kategoride henüz tarif yok."
+            text = if (search.isNotBlank()) "Aramana uygun tarif bulunamadı."
+                else "Bu kategoride henüz tarif yok."
         )
 
     } else if (filteredMatches.isEmpty()) {
@@ -698,7 +723,7 @@ private fun CategoryRecipesContent(
                         "Şu anda bu kategoride tamamen hazır bir tarif yok."
 
                     SuggestionFilter.ALMOST ->
-                        "Bu kategoride yalnızca bir malzemesi eksik tarif yok."
+                        "Bu kategoride 1–2 malzemesi eksik tarif yok."
 
                     SuggestionFilter.BEST ->
                         "Bu kategoride öneri bulunamadı."

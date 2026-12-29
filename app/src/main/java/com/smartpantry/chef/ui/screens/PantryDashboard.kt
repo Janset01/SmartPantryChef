@@ -45,6 +45,7 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
     importedProduct: ScannedPantryProduct? = null, onImportedProductConsumed: () -> Unit = {},
     onProfile: (() -> Unit)? = null,
     openStocks: Boolean = false, onStocksOpened: () -> Unit = {},
+    openAdd: Boolean = false, onAddOpened: () -> Unit = {},
     onFilteredSuggestions: (String) -> Unit = { onShowRecipeSuggestions() }) {
     val context = LocalContext.current
     val db = remember { AppDatabase.getDatabase(context) }
@@ -58,6 +59,12 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
         return
     }
     var adding by remember { mutableStateOf(false) }
+    LaunchedEffect(openAdd) {
+        if (openAdd) {
+            adding = true
+            onAddOpened()
+        }
+    }
     var selectedItem by remember { mutableStateOf<Ingredient?>(null) }
     LaunchedEffect(openStocks) {
         if (openStocks) {
