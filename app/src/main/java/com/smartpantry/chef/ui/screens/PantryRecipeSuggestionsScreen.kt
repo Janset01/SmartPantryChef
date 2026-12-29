@@ -259,6 +259,8 @@ fun PantryRecipeSuggestionsScreen(
             Text("Bugün ne pişirsem?", Modifier.semantics { heading() },
                 fontFamily = FontFamily.Serif, fontSize = 27.sp, lineHeight = 32.sp,
                 fontWeight = FontWeight.Bold, color = Color(0xFF493028))
+            Text("Bu tarifleri stoklarındaki malzemelere göre öneriyoruz.",
+                Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF52612C))
         }
         var editPortions by remember { mutableStateOf(false) }
         TextButton(onClick = { editPortions = !editPortions }) {
@@ -334,6 +336,10 @@ private fun CategorySelectionContent(
     if (matches.isNotEmpty()) {
         Text(if (expiringRecommendations.isEmpty()) "Stoklarına en uygun tarifler" else "Önce bunları tüket",
             fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF493028))
+        if (expiringRecommendations.isNotEmpty()) {
+            Text("Bugün veya önümüzdeki 5 gün içinde tarihi dolacak ürünlerini bu tariflerde değerlendirebilirsin.",
+                Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF69594D))
+        }
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (expiringRecommendations.isEmpty()) {
@@ -496,8 +502,8 @@ private fun CategoryRecipesContent(
         color = Color(0xFF493028)
     )
 
-    Spacer(modifier = Modifier.height(5.dp))
-
+    Text("Tarifler stoklarındaki malzemelere ve son kullanma tarihlerine göre sıralanır.",
+        Modifier.padding(top = 4.dp, bottom = 10.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF52612C))
 
     OutlinedTextField(
         value = search,
@@ -625,7 +631,7 @@ private fun SuggestionCard(
             if (urgency != null) Text(urgency, fontSize = 12.sp, lineHeight = 16.sp,
                 color = Color(0xFFA53C17), fontWeight = FontWeight.SemiBold)
             val ready = match.status == MatchStatus.CAN_MAKE
-            Text(if (ready) "Tüm malzemeler var" else "%${match.compatibilityPercent} uyum · ${match.missingIngredients.size} eksik",
+            Text(if (ready) "Tüm malzemeler evde var" else "Stok uyumu %${match.compatibilityPercent} · ${match.missingIngredients.size} eksik",
                 color = if (ready) Color(0xFF436227) else Color(0xFF69594D), fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
