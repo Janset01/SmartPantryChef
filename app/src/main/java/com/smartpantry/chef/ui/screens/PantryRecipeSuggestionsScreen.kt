@@ -1,10 +1,11 @@
 package com.smartpantry.chef.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
+import android.os.Build
+import coil3.ImageLoader
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
@@ -340,25 +341,34 @@ private fun CategorySelectionContent(
 ) {
 
     if (matches.isNotEmpty()) {
-        if (expiringRecommendations.isNotEmpty()) {
-            ExpiryTip()
-        } else {
-            Text("Stoklarına en uygun tarifler", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF493028))
-        }
-        Spacer(Modifier.height(10.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (expiringRecommendations.isEmpty()) {
-                items(matches.take(6), key = { it.recipe.id }) { match ->
-                    val recipe = match.recipe
-                    SuggestionCard(match, engagements[recipe.id], { toggleSaved(recipe) },
-                        { onRecipeClick(recipe) }, Modifier.width(196.dp), null)
+        val urgent = expiringRecommendations.isNotEmpty()
+        val panel = if (urgent) Modifier.background(
+            Brush.verticalGradient(listOf(Color(0xFFFFDFBC), Color(0xFFFFEDD7))),
+            RoundedCornerShape(22.dp)
+        ).padding(10.dp) else Modifier
+        BoxWithConstraints(Modifier.fillMaxWidth().then(panel)) {
+            val cardWidth = if (maxWidth < 300.dp || LocalDensity.current.fontScale > 1.2f)
+                maxWidth * 0.84f else (maxWidth - 10.dp) / 2
+            Column {
+                if (urgent) ExpiryTip()
+                else Text("Stoklarına en uygun tarifler", fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold, color = Color(0xFF493028))
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!urgent) {
+                        items(matches.take(6), key = { it.recipe.id }) { match ->
+                            val recipe = match.recipe
+                            SuggestionCard(match, engagements[recipe.id], { toggleSaved(recipe) },
+                                { onRecipeClick(recipe) }, Modifier.width(cardWidth), null)
+                        }
+                    }
+                    items(expiringRecommendations.distinctBy { it.match.recipe.id }, key = { it.match.recipe.id }) { item ->
+                        val recipe = item.match.recipe
+                        SuggestionCard(item.match, engagements[recipe.id], { toggleSaved(recipe) },
+                            { onRecipeClick(recipe) }, Modifier.width(cardWidth),
+                            "${item.ingredientName} · ${expiryBadgeText(item.daysLeft)}")
+                    }
                 }
-            }
-            items(expiringRecommendations.distinctBy { it.match.recipe.id }, key = { it.match.recipe.id }) { item ->
-                val recipe = item.match.recipe
-                SuggestionCard(item.match, engagements[recipe.id], { toggleSaved(recipe) },
-                    { onRecipeClick(recipe) }, Modifier.width(196.dp),
-                    "${item.ingredientName} · ${expiryBadgeText(item.daysLeft)}")
             }
         }
         Spacer(Modifier.height(20.dp))
@@ -391,32 +401,27 @@ private fun CategorySelectionContent(
 
 @Composable
 private fun ExpiryTip() {
-    val hop = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        for (height in listOf(9f, 5f, 2f)) {
-            hop.animateTo(height, tween(210, easing = LinearOutSlowInEasing))
-            hop.animateTo(0f, tween(170, easing = FastOutLinearInEasing))
-        }
+    val context = LocalContext.current
+    val gifLoader = remember(context) {
+        ImageLoader.Builder(context).components {
+            if (Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory())
+            else add(GifDecoder.Factory())
+        }.build()
     }
+    DisposableEffect(gifLoader) { onDispose { gifLoader.shutdown() } }
     Row(
-        Modifier.fillMaxWidth().background(
-            Brush.horizontalGradient(listOf(Color(0xFFFFE1BE), Color(0xFFFFF0D4))),
-            RoundedCornerShape(20.dp)
-        ).padding(horizontal = 12.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Image(painterResource(R.drawable.pantry_pot), contentDescription = null,
-            modifier = Modifier.size(64.dp).graphicsLayer {
-                translationY = -hop.value.dp.toPx()
-                rotationZ = -hop.value * 0.8f
-            })
         Column(Modifier.weight(1f)) {
             Text("Önce bunları tüket", fontSize = 18.sp, lineHeight = 22.sp,
                 fontWeight = FontWeight.Bold, color = Color(0xFF873309))
-            Text("Bu tariflerde, bugün veya önümüzdeki 5 gün içinde tarihi dolacak ürünlerini kullanabilirsin.",
+            Text("Bu tariflerde, son kullanma tarihine 5 gün veya daha az kalan ürünlerini değerlendirebilirsin.",
                 Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFF583820))
         }
+        AsyncImage(model = R.raw.hop_hop_tencere, imageLoader = gifLoader,
+            contentDescription = null, modifier = Modifier.size(96.dp), contentScale = ContentScale.Fit)
     }
 }
 
