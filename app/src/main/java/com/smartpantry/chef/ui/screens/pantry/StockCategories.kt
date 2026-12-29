@@ -15,10 +15,10 @@ private val locationCategories = mapOf(
     ),
     "Kiler" to setOf(
         GRAINS_LEGUMES, LEGUMES, PASTA, BAKERY_FLOUR, FLOUR, BAKING, CANNED_DRY,
-        BASICS, OILS, SAUCES, SEEDS, BREAKFAST, DRIED_FRUIT,
+        BASICS, OILS, SAUCES, BREAKFAST, DRIED_FRUIT,
         BEVERAGES, SNACKS_DESSERTS, READY_MEALS, DRIED, NUTS
     ),
-    "Baharatlık" to setOf(SPICES_SAUCES_OILS, SEEDS)
+    "Baharatlık" to setOf(SPICES_SAUCES_OILS)
 )
 
 // Location preferences apply only to empty rows. Never hide actual stock.

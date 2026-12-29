@@ -45,7 +45,6 @@ enum class PantryMainCategory(val title: String, val emoji: String, val order: I
     BASICS("Temel Malzemeler", "🧂", 11),
     DESSERTS("Tatlılar", "🍰", 14),
     DRIED_FRUIT("Kurutulmuş Meyveler", "🍇", 16),
-    SEEDS("Tohumlar", "🌻", 17),
     BOILED("Haşlanmış Bakliyatlar", "🫘", 18),
     PREP("Ev Hazırlıkları", "🫑", 18),
     BROTH("Et ve Sebze Suları", "🍲", 18),
@@ -167,7 +166,8 @@ object IngredientCategoryClassifier {
             add(PantryMainCategory.SAUCES, "Salça", "domates salçası", "biber salçası")
             add(PantryMainCategory.PICKLES, "Turşu", "kornişon turşu", "karışık turşu", "lahana turşusu")
             add(PantryMainCategory.NUTS, "Kuruyemiş", "badem", "fındık", "ceviz", "antep fıstığı", "kaju", "yer fıstığı", "pekan cevizi")
-            add(PantryMainCategory.SEEDS, "Tohum", "chia tohumu", "keten tohumu", "susam", "ay çekirdeği", "kabak çekirdeği")
+            add(PantryMainCategory.NUTS, "Kuruyemiş", "ay çekirdeği", "kabak çekirdeği")
+            add(PantryMainCategory.SPICES_SAUCES_OILS, "Baharat", "susam")
             add(PantryMainCategory.DRIED_FRUIT, "Kuru Meyve", "kuru üzüm", "kuru kayısı", "kuru incir", "kuru erik", "kuru hurma")
             add(PantryMainCategory.SPICES_SAUCES_OILS, "Baharat", "karabiber", "kırmızı toz biber", "pul biber", "kimyon", "kekik", "kuru nane", "zerdeçal", "köri", "tarçın", "zencefil toz", "muskat", "sumak", "yenibahar", "karanfil", "safran")
             add(PantryMainCategory.BASICS, "Tuz & Şeker", "tuz", "deniz tuzu", "kaya tuzu", "toz şeker", "esmer şeker", "pudra şekeri")

@@ -38,7 +38,7 @@ fun suggestedStorage(name: String): String {
         PantryMainCategory.SPICES_SAUCES_OILS -> "Baharatlık"
         PantryMainCategory.GRAINS_LEGUMES, PantryMainCategory.CANNED_DRY,
         PantryMainCategory.LEGUMES, PantryMainCategory.PASTA, PantryMainCategory.OILS,
-        PantryMainCategory.BASICS, PantryMainCategory.SEEDS, PantryMainCategory.DRIED_FRUIT,
+        PantryMainCategory.BASICS, PantryMainCategory.DRIED_FRUIT,
         PantryMainCategory.FLOUR, PantryMainCategory.BAKING, PantryMainCategory.BREAKFAST,
         PantryMainCategory.DRIED, PantryMainCategory.NUTS, PantryMainCategory.PICKLES,
         PantryMainCategory.BAKERY_FLOUR, PantryMainCategory.SNACKS_DESSERTS -> "Kiler"
