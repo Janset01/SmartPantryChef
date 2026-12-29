@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,12 +97,11 @@ fun RecipeDetailScreen(
         mutableStateOf(false)
     }
 
-    var recipeMatch by remember {
-        mutableStateOf<RecipeMatch?>(null)
-    }
-
-    var structuredIngredients by remember {
-        mutableStateOf<List<RecipeIngredient>>(emptyList())
+    val baseServings = remember(recipe.servings) { recipeServingCount(recipe.servings) }
+    var servings by rememberSaveable(recipe.id, baseServings) { mutableStateOf(baseServings ?: 1) }
+    var originalIngredients by remember(recipe.id) { mutableStateOf<List<RecipeIngredient>>(emptyList()) }
+    val structuredIngredients = remember(originalIngredients, baseServings, servings) {
+        portionIngredients(originalIngredients, baseServings, servings)
     }
 
     var recipeMedia by remember {
@@ -183,19 +183,16 @@ fun RecipeDetailScreen(
                 )
 
         pantryIngredients = loadedPantryIngredients
-        structuredIngredients = recipeIngredients
+        originalIngredients = recipeIngredients
         recipeMedia = loadedRecipeMedia
         engagement = loadedEngagement
         comments = loadedComments
 
-        recipeMatch =
-            RecipeMatcher.matchRecipe(
-                recipe = recipe,
-                recipeIngredients = recipeIngredients,
-                pantryIngredients = loadedPantryIngredients
-            )
-
         pantryCheckLoading = false
+    }
+
+    val recipeMatch = remember(recipe, structuredIngredients, pantryIngredients, pantryCheckLoading) {
+        if (pantryCheckLoading) null else RecipeMatcher.matchRecipe(recipe, structuredIngredients, pantryIngredients)
     }
 
     val forest = Color(0xFFE96A24)
@@ -250,7 +247,7 @@ fun RecipeDetailScreen(
             recipe.communityAuthor?.let { Text("Topluluk tarifi · Yazar: $it", fontWeight = FontWeight.Medium) }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf("◷ " + recipe.preparationTime, "♟ " + recipe.servings + " kişilik",
+                (listOf("◷ " + recipe.preparationTime, if (baseServings != null) "$servings kişilik" else recipe.servings,
                     "🍴 " + recipe.category) + listOfNotNull(recipe.prepMinutes?.let { "Hazırlama: $it dk" }, recipe.cookMinutes?.let { "Pişirme: $it dk" }, recipe.difficulty.takeIf { it.isNotBlank() })).forEach { item ->
                     Box(Modifier.clip(RoundedCornerShape(22.dp)).background(Color.White)
                         .padding(horizontal = 13.dp, vertical = 11.dp)) {
@@ -281,6 +278,13 @@ fun RecipeDetailScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                     Column(Modifier.padding(19.dp)) {
                         Text("🥬  Gerekli Malzemeler", color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        if (baseServings != null && originalIngredients.isNotEmpty()) {
+                            ServingSelector(servings) { count ->
+                                servings = count
+                                stockMessage = null
+                                shoppingMessage = null
+                            }
+                        }
                         val equipmentItems = recipe.equipment.split("|").filter { it.isNotBlank() }
                         if (equipmentItems.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
@@ -294,7 +298,7 @@ fun RecipeDetailScreen(
                             if (section.title.isNotBlank()) Text(section.title,
                                 Modifier.padding(top = 12.dp, bottom = 4.dp), fontWeight = FontWeight.Bold, color = ink)
                             section.lines.forEachIndexed { index, line ->
-                            var checked by remember(recipe.id, sectionIndex, index) { mutableStateOf(false) }
+                            var checked by remember(recipe.id, servings, sectionIndex, index) { mutableStateOf(false) }
                             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                 androidx.compose.material3.Checkbox(checked = checked,
                                     onCheckedChange = { checked = it },
@@ -823,7 +827,7 @@ fun RecipeDetailScreen(
 
     if (showCookDialog) {
         val operationId = remember { java.util.UUID.randomUUID().toString() }
-        ConfirmConsumptionDialog(database, recipe.name, structuredIngredients, operationId,
+        ConfirmConsumptionDialog(database, if (baseServings != null) "${recipe.name} · $servings kişilik" else recipe.name, structuredIngredients, operationId,
             { showCookDialog = false }, {
                 showCookDialog = false
                 stockMessage = "Tarif tamamlandı. Stokların güncellendi."
@@ -1318,4 +1322,23 @@ private fun removeRecipeFromLocalMenus(context: android.content.Context, recipeI
         }
     }
     editor.apply()
+}
+
+internal fun recipeServingCount(text: String): Int? =
+    Regex("""\d+""").find(text)?.value?.toIntOrNull()?.takeIf { it > 0 }
+
+internal fun portionIngredients(items: List<RecipeIngredient>, base: Int?, count: Int): List<RecipeIngredient> {
+    if (base == null || base == count) return items
+    return items.map { it.copy(quantity = it.quantity * count / base) }
+}
+
+@Composable
+internal fun ServingSelector(count: Int, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp)
+        .background(Color(0xFFFFF1E3), RoundedCornerShape(14.dp)).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = { onChange(count - 1) }, enabled = count > 1) { Text("−", fontSize = 22.sp) }
+        Text("$count kişilik", color = Color(0xFF493028), fontWeight = FontWeight.Bold)
+        TextButton(onClick = { onChange(count + 1) }, enabled = count < Int.MAX_VALUE) { Text("+", fontSize = 22.sp) }
+    }
 }

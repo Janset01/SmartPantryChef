@@ -22,6 +22,36 @@ class PantryDashboardTest {
         }
     }
 
+    @Test fun halfPortionDeductsOneCup() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.smartpantry.chef.data.AppDatabase::class.java).build()
+        val count = mutableStateOf(4)
+        val cooking = mutableStateOf(false)
+        val original = listOf(com.smartpantry.chef.data.RecipeIngredient(recipeId = 1, name = "Un",
+            quantity = 2.0, unit = "Su bardağı"))
+        var done = false
+        try {
+            kotlinx.coroutines.runBlocking {
+                com.smartpantry.chef.data.PantryRepository(db).add(com.smartpantry.chef.data.Ingredient(
+                    name = "Un", initialQuantity = 1000.0, remainingQuantity = 1000.0, unit = "Gram", expirationDate = ""), "flour")
+            }
+            compose.setContent { MaterialTheme {
+                com.smartpantry.chef.ui.screens.ServingSelector(count.value) { count.value = it }
+                if (cooking.value) com.smartpantry.chef.ui.screens.ConfirmConsumptionDialog(db, "Ekmek",
+                    com.smartpantry.chef.ui.screens.portionIngredients(original, 4, count.value), "half", {}, { done = true })
+            } }
+            repeat(2) { compose.onNodeWithText("−").performClick() }
+            compose.onNodeWithText("2 kişilik").assertExists()
+            compose.runOnIdle { cooking.value = true }
+            compose.onNodeWithText("Ölçü karşılığı ≈ 100 g").assertExists()
+            compose.onNodeWithText("Onayla ve stoktan düş").performClick()
+            compose.waitUntil(5000) { done }
+            kotlinx.coroutines.runBlocking {
+                assertEquals(900.0, db.ingredientDao().getAllIngredients().single().remainingQuantity, 0.00001)
+            }
+        } finally { db.close() }
+    }
+
     @Test fun recipeCupsDeductFlourInGrams() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.smartpantry.chef.data.AppDatabase::class.java).build()

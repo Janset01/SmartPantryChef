@@ -5,6 +5,18 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RecipeFormLogicTest {
+    @Test fun portionsAlwaysScaleFromOriginalAndKeepGroups() {
+        val original = listOf(com.smartpantry.chef.data.RecipeIngredient(
+            recipeId = 1, name = "Un", quantity = 2.0, unit = "Su bardağı", groupName = "Hamur"))
+        val base = recipeServingCount("4 kişilik")
+        assertEquals(4, base)
+        assertEquals(original.single().copy(quantity = 1.0), portionIngredients(original, base, 2).single())
+        assertEquals(3.0, portionIngredients(original, base, 6).single().quantity, 0.0)
+        assertEquals(2.0, original.single().quantity, 0.0)
+        assertNull(recipeServingCount("0 kişi"))
+        assertNull(recipeServingCount("Belirtilmedi"))
+    }
+
 
     @Test
     fun sameIngredientAndSameUnit_areMerged() {
