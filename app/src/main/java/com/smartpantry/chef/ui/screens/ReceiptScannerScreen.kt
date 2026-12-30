@@ -43,7 +43,7 @@ private val scanInk = Color(0xFF38231B)
 
 private data class ReceiptRow(
     val id: Int, val name: String, val amount: String = "1",
-    val unit: String = "Adet", val date: String = "", val selected: Boolean = false,
+    val unit: String = "Adet", val selected: Boolean = false,
     val printed: String, val location: String, val key: String,
     val original: String, val learned: Boolean
 )
@@ -253,17 +253,7 @@ fun ReceiptScannerScreen(
                                 Spacer(Modifier.width(4.dp))
                             }
                         }
-                        OutlinedTextField(row.date, onValueChange = { v ->
-                            rows = rows.map { if (it.id == row.id) it.copy(date = v) else it }
-                        }, label = { Text("Ambalaj SKT'si • GG.AA.YYYY") },
-                            modifier = Modifier.fillMaxWidth())
                     }
-                }
-            }
-            item {
-                if (rows.isNotEmpty()) {
-                    Text("Fiş tarihi satın alma tarihidir. Ambalaj SKT’si bilinmiyorsa boş bırakabilirsin.",
-                        fontSize = 12.sp, color = Color(0xFF916332))
                 }
             }
         }
@@ -274,7 +264,7 @@ fun ReceiptScannerScreen(
                 IngredientCategoryClassifier.catalogName(it.name)?.equals(it.name.trim(), true) == true
             foodApproved && it.name.isNotBlank() &&
                 parsePositivePantryQuantity(it.amount) != null &&
-                (it.date.isBlank() || validCalendarDate(it.date)) && it.location in storageLocations &&
+                it.location in storageLocations &&
                 validCalendarDate(receiptPurchase)
         }
         Button(onClick = {
@@ -288,7 +278,7 @@ fun ReceiptScannerScreen(
                         com.smartpantry.chef.data.PantryRepository(db).add(
                             Ingredient(name = row.name.trim(), initialQuantity = amountValue,
                                 remainingQuantity = amountValue, unit = row.unit,
-                                expirationDate = row.date, storageLocation = row.location, purchaseDate = purchase),
+                                expirationDate = "", storageLocation = row.location, purchaseDate = purchase),
                             "receipt:$receiptOperation:${row.id}"
                         )
                         }
