@@ -29,8 +29,8 @@ fun parseReceiptPurchaseDate(text: String): String? = Regex("""\b(\d{1,2})\s*[./
     }.firstOrNull { pantryDate(it) != null }
 
 data class ReceiptFood(
-    val name: String, val amount: ScannedAmount, val printed: String,
-    val key: String, val id: Int, val learned: Boolean, val assumedCount: Boolean
+    val name: String, val amount: ScannedAmount?, val printed: String,
+    val key: String, val id: Int, val learned: Boolean
 )
 
 // Match whole labels. Keep pack sizes and variants, discard prices and purchase counts.
@@ -48,10 +48,11 @@ fun receiptFoods(
     val ignored = Regex("""(?i)\b(kdv|toplam|tutar|nakit|kart|vergi|fiş|tarih|saat|para|ödeme|indirim|market|mağaza|adres|fatura|müşteri|poşet|poset|torba|mendil|kokulu|aromalı|şampuan|sabun|temizleyici|deterjan|peçete|kasa|kasiyer|sokak|cadde|mahallesi|mahalle|telefon|tel)\b""")
     for ((lineNumber, raw) in text.lineSequence().withIndex()) {
         val line = raw.trim().replace(Regex("""\s+"""), " ")
+            .replace(Regex("""(?<=\d)\s*([.,])\s*(?=\d)"""), "$1")
         if (line.isBlank()) continue
         val previous = prefix
         prefix = ""
-        if (Regex("""(?i)^\d+(?:[.,]\d+)?\s*(?:kg|g|gr|adet)?\s*[x×]\s*[\d., ]+$""").matches(line)) {
+        if (Regex("""(?i)^\d+(?:[.,]\d+)?\s*(?:kg|g|gr|adet|ml|lt|l)?\s*[x×]\s*[\d., ]+$""").matches(line)) {
             prefix = line
             continue
         }
@@ -73,29 +74,25 @@ fun receiptFoods(
         val name = learned ?: standard
         if (name == null && (!includeUnknown || !Regex("[a-z]{3}").containsMatchIn(key) ||
                 parseReceiptPurchaseDate(line) != null)) continue
-        val pack = Regex("""(?i)\b(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?\s*(?:g|gr|kg|ml|l|lt))\b""").find(line)
-        val each = parseScannedAmount(pack?.groupValues?.get(2) ?: line)
-        val preceding = parseScannedAmount(previous)
-        val count = pack?.groupValues?.get(1)?.toDoubleOrNull()
-            ?: preceding?.takeIf { it.unit == "Adet" }?.quantity?.toDoubleOrNull()
-        val amount = when {
-            preceding != null && preceding.unit != "Adet" -> preceding
-            count != null && each != null && each.unit != "Adet" ->
-                ScannedAmount((count * each.quantity.toDouble()).toString().removeSuffix(".0"), each.unit)
-            else -> each ?: preceding
-        }
-        val packageLabel = Regex("""(?i)\b(?:paket|pake|pak|pkt)\b""")
-        val packageCount = Regex("""(?i)\b([1-9]\d*)\s*(?:paket|pake|pak|pkt)\b""")
-            .find(label)?.groupValues?.get(1)
-        val filled = when {
-            amount != null && amount.unit != "Adet" -> amount
-            packageCount != null || packageLabel.containsMatchIn(label) ->
-                ScannedAmount(packageCount ?: amount?.quantity ?: "1", "Paket")
-            else -> amount ?: ScannedAmount("1", "Adet")
-        }
-        add(ReceiptFood(name.orEmpty(), filled, "$previous $line".trim(), key, id, learned != null,
-            assumedCount = amount == null && packageCount == null))
+        val amount = receiptAmount(label, previous)
+        add(ReceiptFood(name.orEmpty(), amount, "$previous $line".trim(), key, id, learned != null))
     }
+}
+
+private fun receiptAmount(label: String, previous: String): ScannedAmount? {
+    val measured = parseScannedAmount(previous)
+    if (measured != null && measured.unit != "Adet") return measured
+    val pack = Regex("""(?i)(?<![\d.,])([1-9]\d*)\s*[x×]\s*(\d+(?:[.,]\d+)?\s*(?:g|gr|kg|ml|l|lt))\b""").find(label)
+    val each = parseScannedAmount(pack?.groupValues?.get(2) ?: label)
+    val count = measured?.quantity ?: Regex("""(?i)^(\d+)\s*[x×]\s*\d+[.,]\d{2}$""")
+        .matchEntire(previous)?.groupValues?.get(1)
+    if (each == null || each.unit == "Adet") {
+        if (Regex("""(?i)\b(?:paket|pake|pak|pkt)\b""").containsMatchIn(label)) return null
+        return each ?: count?.let { ScannedAmount(it, "Adet") }
+    }
+    val total = each.quantity.toBigDecimal() * (pack?.groupValues?.get(1) ?: "1").toBigDecimal() *
+        (count ?: "1").toBigDecimal()
+    return ScannedAmount(total.stripTrailingZeros().toPlainString(), each.unit)
 }
 
 fun suggestedStorage(name: String): String {

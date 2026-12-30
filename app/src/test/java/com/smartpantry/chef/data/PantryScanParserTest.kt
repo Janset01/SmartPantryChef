@@ -42,15 +42,17 @@ class PantryScanParserTest {
         assertEquals(listOf("tulum peyniri", "tulum peyniri", "salatalık", "sivri biber", "domates"), rows.map { it.name })
         assertEquals(ScannedAmount("250", "Gram"), rows.first().amount)
         assertEquals(ScannedAmount("1.535", "Kilogram"), rows[2].amount)
-        assertEquals(ScannedAmount("1", "Paket"), rows.last().amount)
-        assertTrue(rows.last().assumedCount)
+        assertNull(rows.last().amount)
     }
 
-    @Test fun receiptFillsEveryRowWithoutTreatingPricesAsCounts() {
-        val rows = receiptFoods("DOMATES KOKTEYL PAKE\nDOMATES KOKTEYL PAKE\nELMA 49,90\n2 X 20,00\nBİBER SİVRİ PAKET\nDOMATES PAKET 500 G\nDOMATES 3 PKT")
-        assertEquals(listOf("1 Paket", "1 Paket", "1 Adet", "2 Paket", "500 Gram", "3 Paket"),
-            rows.map { "${it.amount.quantity} ${it.amount.unit}" })
-        assertEquals(listOf(true, true, true, false, false, false), rows.map { it.assumedCount })
+    @Test fun receiptUsesPrintedWeightsWithoutGuessingFromPricesOrPackageLabels() {
+        val rows = receiptFoods("1, 535 kg X 14,90\nSALATALIK %01 *22,87\nBİBER SİVRİ PAKET %01 *9,50\nDOMATES KOKTEYL PAKE %01 *17,90\nDOMATES KOKTEYL PAKE %01 *17,90")
+        assertEquals(4, rows.size)
+        assertEquals(ScannedAmount("1.535", "Kilogram"), rows.first().amount)
+        rows.drop(1).forEach { assertNull(it.amount) }
+        assertEquals(ScannedAmount("500", "Gram"), receiptFoods("DOMATES PAKET 500 G").single().amount)
+        assertEquals(ScannedAmount("1000", "Gram"), receiptFoods("2X17,90\nDOMATES 2X250 G").single().amount)
+        assertNull(receiptFoods("ELMA 49,90").single().amount)
     }
 
     @Test fun receiptRecognizesPackCountsAndSpacedDates() {

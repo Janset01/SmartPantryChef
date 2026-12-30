@@ -45,7 +45,7 @@ private data class ReceiptRow(
     val id: Int, val name: String, val amount: String = "1",
     val unit: String = "Adet", val selected: Boolean = false,
     val printed: String, val location: String, val key: String,
-    val original: String, val learned: Boolean, val assumedCount: Boolean
+    val original: String, val learned: Boolean
 )
 
 private fun validCalendarDate(date: String): Boolean = runCatching {
@@ -56,8 +56,8 @@ private fun validCalendarDate(date: String): Boolean = runCatching {
 // Receipt OCR is unstructured; NEVER silently interpret price lines as verified stock.
 private fun receiptCandidates(raw: String, aliases: Map<String, *>) =
     com.smartpantry.chef.data.receiptFoods(raw, aliases, includeUnknown = true).map { food ->
-    ReceiptRow(food.id, food.name, amount = food.amount.quantity, unit = food.amount.unit,
-        selected = food.name.isNotBlank(), printed = food.printed, assumedCount = food.assumedCount,
+    ReceiptRow(food.id, food.name, amount = food.amount?.quantity.orEmpty(), unit = food.amount?.unit ?: "Gram",
+        selected = food.name.isNotBlank() && food.amount != null, printed = food.printed,
         location = suggestedStorage(food.name), key = food.key, original = food.name, learned = food.learned)
 }
 
@@ -213,7 +213,7 @@ fun ReceiptScannerScreen(
                     shape = RoundedCornerShape(15.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Text(row.printed, fontSize = 12.sp, color = Color.DarkGray)
-                        if (row.assumedCount) Text("Miktar okunamadı, 1 ${row.unit.lowercase(Locale.ROOT)} varsayıldı.",
+                        if (row.amount.isBlank()) Text("Fişte miktar bulunamadı. Stoka eklenmeyecek.",
                             fontSize = 12.sp, color = Color(0xFF916332))
                         if (row.name != row.original && canSelect) {
                             Text("Stoka eklediğinde bu adı hatırlayacağım.", fontSize = 12.sp)
@@ -221,7 +221,7 @@ fun ReceiptScannerScreen(
                             Text("Önceki fişinden hatırladım", color = Color(0xFF397F4B), fontSize = 12.sp)
                         }
                         Row {
-                            Checkbox(row.selected && canSelect, enabled = canSelect, onCheckedChange = { v ->
+                            Checkbox(row.selected && canSelect, enabled = canSelect && parsePositivePantryQuantity(row.amount) != null, onCheckedChange = { v ->
                                 rows = rows.map { if (it.id == row.id) it.copy(selected = v) else it }
                             })
                             OutlinedTextField(row.name, onValueChange = { v ->
@@ -236,15 +236,16 @@ fun ReceiptScannerScreen(
                             color = if (canSelect) Color(0xFF397F4B) else scanOrange, fontSize = 13.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(row.amount, onValueChange = { v ->
-                                rows = rows.map { if (it.id == row.id) it.copy(amount = v, assumedCount = false) else it }
+                                rows = rows.map { if (it.id == row.id) it.copy(amount = v,
+                                    selected = canSelect && parsePositivePantryQuantity(v) != null) else it }
                             }, label = { Text("Miktar") }, modifier = Modifier.weight(1f))
                             var expanded by remember { mutableStateOf(false) }
                             Box(Modifier.weight(1f)) {
                                 OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(row.unit) }
                                 DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-                                    listOf("Adet","Paket","Litre","Mililitre","Gram","Kilogram").forEach { u ->
+                                    listOf("Adet","Litre","Mililitre","Gram","Kilogram").forEach { u ->
                                         DropdownMenuItem(text = { Text(u) }, onClick = {
-                                            rows = rows.map { if (it.id == row.id) it.copy(unit = u, assumedCount = false) else it }
+                                            rows = rows.map { if (it.id == row.id) it.copy(unit = u) else it }
                                             expanded = false
                                         })
                                     }
