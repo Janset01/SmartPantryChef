@@ -82,11 +82,16 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
     val menuStateHolder = rememberSaveableStateHolder()
     val rootStateHolder = rememberSaveableStateHolder()
     var showReceiptScanner by remember { mutableStateOf(false) }
+    var receiptDestination by remember { mutableStateOf<Int?>(null) }
     var showShoppingList by remember {
         mutableStateOf(false)
     }
 
     fun selectRoot(index: Int) {
+        if (showReceiptScanner) {
+            receiptDestination = index
+            return
+        }
         if (index == 0) homeReturnSignal++
         selectedIndex = index
         selectedRecipe = null
@@ -141,7 +146,7 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
                 selectedMenuCollection = null
             }
             exploreAllMode >= 0 -> exploreAllMode = -1
-            showReceiptScanner -> { showReceiptScanner = false }
+            showReceiptScanner -> receiptDestination = 3
             showShoppingList -> showShoppingList = false
             showWeeklyPlanner -> showWeeklyPlanner = false
             showProfessionalKitchen -> showProfessionalKitchen = false
@@ -304,7 +309,17 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
                     }
                 }
 
-                showReceiptScanner -> ReceiptScannerScreen(onBack = { showReceiptScanner = false })
+                showReceiptScanner -> ReceiptScannerScreen(
+                    exitRequested = receiptDestination != null,
+                    requestExit = { receiptDestination = 3 },
+                    cancelExit = { receiptDestination = null },
+                    onExit = {
+                        val destination = receiptDestination ?: 3
+                        receiptDestination = null
+                        showReceiptScanner = false
+                        if (destination != 3) selectRoot(destination)
+                    }
+                )
                 showWeeklyPlanner && !showShoppingList -> {
                     WeeklyMealPlannerScreen(
                         onBack = { showWeeklyPlanner = false },

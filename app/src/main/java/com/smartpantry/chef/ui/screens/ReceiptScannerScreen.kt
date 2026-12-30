@@ -63,7 +63,10 @@ private fun receiptCandidates(raw: String, aliases: Map<String, *>) =
 
 @Composable
 fun ReceiptScannerScreen(
-    onBack: () -> Unit,
+    exitRequested: Boolean,
+    requestExit: () -> Unit,
+    cancelExit: () -> Unit,
+    onExit: () -> Unit,
 ) {
     val context = LocalContext.current
     val aliases = remember(context) { context.getSharedPreferences("receipt_food_aliases", 0) }
@@ -86,10 +89,22 @@ fun ReceiptScannerScreen(
     var rows by remember { mutableStateOf<List<ReceiptRow>>(emptyList()) }
     var saving by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf("") }
+    var savedCount by remember { mutableIntStateOf(0) }
+    var duplicateCount by remember { mutableIntStateOf(0) }
+    val hasReceipt = rows.isNotEmpty() || unknown.isNotEmpty() || success.isNotEmpty()
+    androidx.activity.compose.BackHandler(enabled = showLiveCamera) { showLiveCamera = false }
+    LaunchedEffect(exitRequested, isReading, saving) {
+        if (exitRequested && !isReading && !saving) {
+            showLiveCamera = false
+            if (!hasReceipt) onExit()
+        }
+    }
     fun scan(uri: Uri) {
         isReading = true
         error = ""
         success = ""
+        savedCount = 0
+        duplicateCount = 0
         rows = emptyList()
         unknown = emptyList()
         scannedText = ""
@@ -155,7 +170,7 @@ fun ReceiptScannerScreen(
                 color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = 65.dp))
         }
     } else Column(Modifier.fillMaxSize().background(scanCream).padding(horizontal = 16.dp)) {
-        TextButton(onClick = onBack) { Text("‹ Buzdolabıma dön", color = scanOrange) }
+        TextButton(onClick = requestExit) { Text("‹ Buzdolabıma dön", color = scanOrange) }
         Text("Fiş Tara",
             fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = scanInk)
         Text("Fişin tamamını çek veya galeriden seç. Yalnızca katalogdaki gıdaları kontrol edip ekle.",
@@ -274,8 +289,10 @@ fun ReceiptScannerScreen(
                 it.location in storageLocations &&
                 validCalendarDate(receiptPurchase)
         }
-        Button(onClick = {
+        fun saveRows(exitAfterSave: Boolean) {
+            if (saving || !allValid) return
             saving = true
+            error = ""
             val purchase = receiptPurchase
             scope.launch {
                 try {
@@ -295,12 +312,52 @@ fun ReceiptScannerScreen(
                         editor.putString(row.key, IngredientCategoryClassifier.catalogName(row.name))
                     }
                     editor.apply()
-                    success = if (saved == 0) "Bu satırlar daha önce eklendi." else "$saved satır stoklara eklendi."
+                    savedCount += saved
+                    duplicateCount += chosen.size - saved
+                    success = listOfNotNull(
+                        if (savedCount > 0) "$savedCount satır stoka eklendi." else null,
+                        if (duplicateCount > 0) "$duplicateCount satır zaten kayıtlıydı." else null
+                    ).joinToString(" ")
                     rows = rows.filterNot { it.id in chosen.map { row -> row.id } }
-                } catch (e: Exception) { error = "Kayıt hatası: ${e.localizedMessage}" }
+                    if (exitAfterSave) {
+                        android.widget.Toast.makeText(context, success, android.widget.Toast.LENGTH_LONG).show()
+                        onExit()
+                    }
+                } catch (e: Exception) {
+                    cancelExit()
+                    error = "Kayıt hatası: ${e.localizedMessage}"
+                }
                 saving = false
             }
-        }, enabled = !saving && allValid, modifier = Modifier.fillMaxWidth(),
+        }
+        if (exitRequested && hasReceipt && !isReading && !saving) {
+            val remaining = rows.size - chosen.size
+            AlertDialog(
+                onDismissRequest = cancelExit,
+                title = { Text(if (rows.isEmpty()) "Kayıt durumu" else "Fişten çıkılsın mı?") },
+                text = {
+                    Text(buildString {
+                        append(success.ifBlank { "Bu taramada stoka ürün eklenmedi." })
+                        if (chosen.isNotEmpty()) append("\n${chosen.size} seçili satır henüz kaydedilmedi.")
+                        if (remaining > 0) append("\n$remaining seçilmemiş satır stoka eklenmeyecek.")
+                        if (unknown.isNotEmpty()) append("\nTanınmayan satırlar stoka eklenmedi.")
+                        if (chosen.isNotEmpty() && !allValid) append("\nKaydetmek için tarih ve miktarları kontrol et.")
+                    })
+                },
+                confirmButton = {
+                    if (allValid) Button(onClick = { saveRows(true) }) { Text("Seçilenleri kaydet ve çık") }
+                    else TextButton(onClick = onExit) { Text(if (rows.isEmpty()) "Çık" else "Kaydetmeden çık") }
+                },
+                dismissButton = {
+                    Column {
+                        if (allValid) TextButton(onClick = onExit) { Text("Kaydetmeden çık") }
+                        TextButton(onClick = cancelExit) { Text("Fişe dön") }
+                    }
+                }
+            )
+        }
+        if (saving) Text("Stoka kaydediliyor…", color = scanInk)
+        Button(onClick = { saveRows(false) }, enabled = !saving && allValid, modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = scanOrange)) {
             Text("Onaylanan ürünleri stoka ekle")
         }
