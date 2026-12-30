@@ -4,7 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
@@ -156,6 +157,7 @@ private fun suggestionPressScale(source: MutableInteractionSource): Float {
     return scale
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PantryRecipeSuggestionsScreen(
     onBack: () -> Unit,
@@ -194,12 +196,12 @@ fun PantryRecipeSuggestionsScreen(
     var loadError by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableStateOf(0) }
     var categorySearch by rememberSaveable { mutableStateOf("") }
-    var stockChoice by rememberSaveable { mutableStateOf<String?>(null) }
-    var searching by rememberSaveable { mutableStateOf(false) }
+    var stockChoices by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var foods by remember { mutableStateOf<List<String>>(emptyList()) }
     var ingredientKeys by remember { mutableStateOf<Map<Int, Set<String>>>(emptyMap()) }
     val defaultFilters = RecipeSearchFilters(sort = "Stok uyumu")
     var filters by rememberSaveable(stateSaver = recipeSearchFiltersSaver) { mutableStateOf(defaultFilters) }
+    val searching = categorySearch.isNotEmpty() || stockChoices.isNotEmpty() || filters != defaultFilters
     var showFilters by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     var expiringRecommendations by remember {
@@ -267,8 +269,7 @@ fun PantryRecipeSuggestionsScreen(
         categoryKey = null
         selectedFilter = SuggestionFilter.BEST
         categorySearch = ""
-        searching = false
-        stockChoice = null
+        stockChoices = emptyList()
         filters = defaultFilters
         focus.clearFocus()
     }
@@ -279,7 +280,6 @@ fun PantryRecipeSuggestionsScreen(
         RecipeFilterDialog(draft, { draft = it }, { showFilters = false }, pantry = true) {
             filters = draft
             if (draft.category != "Tümü") categoryKey = null
-            searching = true
             showFilters = false
             focus.clearFocus()
         }
@@ -323,15 +323,14 @@ fun PantryRecipeSuggestionsScreen(
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = categorySearch,
-                    onValueChange = { categorySearch = it; stockChoice = null; searching = true },
-                    modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) searching = true },
-                    placeholder = { Text("Stoktan ürün veya tarif ara", fontSize = 13.sp) },
+                    onValueChange = { categorySearch = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(if (stockChoices.isEmpty()) "Stoktan ürün veya tarif ara" else "Başka ürün veya tarif ara", fontSize = 13.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = if (!searching) null else ({
                         IconButton(onClick = {
                             categorySearch = ""
-                            stockChoice = null
-                            searching = false
+                            stockChoices = emptyList()
                             filters = defaultFilters
                             focus.clearFocus()
                         }) { Icon(Icons.Default.Close, "Aramayı temizle") }
@@ -343,17 +342,28 @@ fun PantryRecipeSuggestionsScreen(
                 RecipeFilterButton { showFilters = true }
             }
             if (searching) {
+                if (stockChoices.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        stockChoices.forEach { food ->
+                            FilterChip(selected = true, onClick = { stockChoices = stockChoices - food },
+                                label = { Text(food) },
+                                trailingIcon = { Icon(Icons.Default.Close, "$food seçimini kaldır", Modifier.size(16.dp)) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = sage))
+                        }
+                    }
+                }
+                val term = normalizePantryIngredientName(categorySearch)
                 val suggestions = foods.filter {
-                    normalizePantryIngredientName(it).contains(normalizePantryIngredientName(categorySearch))
+                    term.isNotBlank() && it !in stockChoices && normalizePantryIngredientName(it).contains(term)
                 }.sortedByDescending { it.equals(categorySearch.trim(), ignoreCase = true) }
                 if (suggestions.isNotEmpty()) {
                     Text("Stoklarındaki ürünler", color = Color(0xFF52612C), fontWeight = FontWeight.SemiBold)
                     key(categorySearch) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(suggestions, key = { it }) { food ->
-                                FilterChip(selected = stockChoice == food, onClick = {
-                                    stockChoice = if (stockChoice == food) null else food
-                                    categorySearch = stockChoice.orEmpty()
+                                FilterChip(selected = false, onClick = {
+                                    if (food !in stockChoices) stockChoices = stockChoices + food
+                                    categorySearch = ""
                                     focus.clearFocus()
                                 }, label = { Text(food) })
                             }
@@ -398,7 +408,7 @@ fun PantryRecipeSuggestionsScreen(
                 CategoryRecipesContent(
                     category = selectedCategory ?: MealCategory("*", "Tüm tarifler", "🍽️"),
                     engagements = engagements, toggleSaved = toggleSaved,
-                    matches = matches, filters = filters, stockChoice = stockChoice, ingredientKeys = ingredientKeys,
+                    matches = matches, filters = filters, stockChoices = stockChoices, ingredientKeys = ingredientKeys,
                     expiringRecommendations = expiringRecommendations,
                     selectedFilter = selectedFilter,
                     search = categorySearch,
@@ -629,7 +639,7 @@ private fun CategoryRecipesContent(
     selectedFilter: SuggestionFilter,
     search: String,
     filters: RecipeSearchFilters,
-    stockChoice: String?,
+    stockChoices: List<String>,
     ingredientKeys: Map<Int, Set<String>>,
     onFilterChange: (SuggestionFilter) -> Unit,
     onRecipeClick: (Recipe) -> Unit
@@ -644,16 +654,17 @@ private fun CategoryRecipesContent(
     }
 
     val query = normalizePantryIngredientName(search)
+    val requiredFoods = stockChoices.map(::normalizePantryIngredientName)
     val sorted = searchRecipes(matches.map { it.recipe }, engagements, "", filters)
     val order = sorted.mapIndexed { index, recipe -> recipe.id to index }.toMap()
     val categoryMatches = matches.filter { match ->
         val recipe = match.recipe
         val keys = ingredientKeys[recipe.id].orEmpty()
         recipe.id in order && categoryMatchesRecipe(recipe, category) &&
-            if (stockChoice != null) normalizePantryIngredientName(stockChoice) in keys
-            else query.isBlank() || normalizePantryIngredientName(recipe.name).contains(query) ||
+            keys.containsAll(requiredFoods) &&
+            (query.isBlank() || normalizePantryIngredientName(recipe.name).contains(query) ||
                 normalizePantryIngredientName(recipe.category).contains(query) ||
-                keys.any { it.contains(query) }
+                keys.any { it.contains(query) })
     }.let { candidates ->
         if (filters.sort != "Stok uyumu") candidates.sortedBy { order[it.recipe.id] }
         else candidates
@@ -739,9 +750,10 @@ private fun CategoryRecipesContent(
 
         SmallInfoCard(
             text = when {
-                stockChoice != null -> "Bu ürünle eşleşen tarif bulunamadı."
                 search.isNotBlank() -> "Aramana uygun tarif bulunamadı."
-                filters.isActive -> "Filtrelere uygun tarif bulunamadı."
+                stockChoices.size > 1 -> "Seçtiğin tüm ürünleri içeren tarif bulunamadı. Bir ürünü kaldırmayı dene."
+                stockChoices.isNotEmpty() -> "Bu ürünle eşleşen tarif bulunamadı."
+                filters != RecipeSearchFilters(sort = "Stok uyumu") -> "Filtrelere uygun tarif bulunamadı."
                 else -> "Bu kategoride henüz tarif yok."
             }
         )
