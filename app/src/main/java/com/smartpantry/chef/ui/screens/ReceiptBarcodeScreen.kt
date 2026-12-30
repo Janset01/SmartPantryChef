@@ -81,7 +81,8 @@ private suspend fun lookupProductByBarcode(code: String): BarcodeProduct? = with
 private data class ReceiptRow(
     val id: Int, val name: String, val amount: String = "1",
     val unit: String = "Adet", val date: String = "", val selected: Boolean = false,
-    val printed: String, val location: String
+    val printed: String, val location: String, val key: String,
+    val original: String, val learned: Boolean
 )
 
 private fun validCalendarDate(date: String): Boolean = runCatching {
@@ -90,9 +91,11 @@ private fun validCalendarDate(date: String): Boolean = runCatching {
 }.getOrDefault(false)
 
 // Receipt OCR is unstructured; NEVER silently interpret price lines as verified stock.
-private fun receiptCandidates(raw: String) = com.smartpantry.chef.data.receiptFoods(raw).mapIndexed { i, food ->
-    ReceiptRow(i, food.name, amount = food.amount?.quantity.orEmpty(), unit = food.amount?.unit ?: "Adet",
-        selected = food.amount != null, printed = food.printed, location = suggestedStorage(food.name))
+private fun receiptCandidates(raw: String, aliases: Map<String, *>) =
+    com.smartpantry.chef.data.receiptFoods(raw, aliases, includeUnknown = true).map { food ->
+    ReceiptRow(food.id, food.name, amount = food.amount?.quantity.orEmpty(), unit = food.amount?.unit ?: "Adet",
+        selected = food.name.isNotBlank() && food.amount != null, printed = food.printed,
+        location = suggestedStorage(food.name), key = food.key, original = food.name, learned = food.learned)
 }
 
 @Composable
@@ -102,6 +105,10 @@ fun ReceiptBarcodeScreen(
     onBarcodeProduct: (ScannedPantryProduct) -> Unit
 ) {
     val context = LocalContext.current
+    val aliases = remember(context) { context.getSharedPreferences("receipt_food_aliases", 0) }
+    var unknown by remember { mutableStateOf<List<ReceiptRow>>(emptyList()) }
+    var pickingLine by remember { mutableStateOf(false) }
+    val receiptList = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = rememberCoroutineScope()
     var receiptOperation by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
     var receiptPurchase by remember { mutableStateOf("") }
@@ -148,6 +155,7 @@ fun ReceiptBarcodeScreen(
         error = ""
         success = ""
         rows = emptyList()
+        unknown = emptyList()
         scannedText = ""
         receiptPurchase = ""
         if (barcodeMode) {
@@ -176,8 +184,10 @@ fun ReceiptBarcodeScreen(
                     scannedText = result.text
                     receiptPurchase = com.smartpantry.chef.data.parseReceiptPurchaseDate(result.text) ?: ""
                     receiptOperation = java.util.UUID.nameUUIDFromBytes(result.text.toByteArray()).toString()
-                    rows = receiptCandidates(result.text)
-                    if (rows.isEmpty()) error = "Ürün adları ayırt edilemedi. Fotoğrafı yeniden çekebilirsin."
+                    val candidates = receiptCandidates(result.text, aliases.all)
+                    rows = candidates.filter { it.name.isNotBlank() }
+                    unknown = candidates.filter { it.name.isBlank() }
+                    if (candidates.isEmpty()) error = "Ürün adları ayırt edilemedi. Fotoğrafı yeniden çekebilirsin."
                     isReading = false
                 }.addOnFailureListener {
                     error = "Fiş okunamadı: ${it.localizedMessage ?: "Tekrar dene."}"
@@ -292,8 +302,30 @@ fun ReceiptBarcodeScreen(
             }
         } else {
             if (scannedText.isNotBlank()) {
-                Text("${rows.size} gıda satırı • ${rows.count { it.selected }} seçili. Miktarı okunmayanları doldurup seç.",
+                Text("${rows.size} satır • ${rows.count { it.selected }} seçili. Miktarı okunmayanları doldurup seç.",
                     fontSize = 12.sp, color = scanInk)
+                if (unknown.isNotEmpty()) TextButton(enabled = !saving, onClick = { pickingLine = true }) {
+                    Text("Tanınmayan satırları göster")
+                }
+                if (pickingLine) AlertDialog(
+                    onDismissRequest = { pickingLine = false },
+                    title = { Text("Gıdaya ait satırı seç") },
+                    text = {
+                        LazyColumn {
+                            itemsIndexed(unknown) { _, line ->
+                                TextButton(onClick = {
+                                    rows = listOf(line) + rows
+                                    unknown = unknown - line
+                                    pickingLine = false
+                                    scope.launch { receiptList.scrollToItem(0) }
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(line.printed, Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { pickingLine = false }) { Text("Kapat") } }
+                )
             }
             if (success.isNotBlank()) Text(success, color = Color(0xFF32804A))
             if (rows.isNotEmpty()) {
@@ -301,7 +333,7 @@ fun ReceiptBarcodeScreen(
                     label = { Text("Fiş tarihi · GG.AA.YYYY") }, modifier = Modifier.fillMaxWidth())
                 if (!validCalendarDate(receiptPurchase)) Text("Alış tarihini fişten kontrol edip gir.", color = scanOrange)
             }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), state = receiptList, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
                     val foodStatus = ScannedFoodValidator.classify(row.name)
                     val category = IngredientCategoryClassifier.classify(row.name).mainCategory
@@ -311,6 +343,11 @@ fun ReceiptBarcodeScreen(
                         shape = RoundedCornerShape(15.dp)) {
                         Column(Modifier.padding(12.dp)) {
                             Text(row.printed, fontSize = 12.sp, color = Color.DarkGray)
+                            if (row.name != row.original && canSelect) {
+                                Text("Stoka eklediğinde bu adı hatırlayacağım.", fontSize = 12.sp)
+                            } else if (row.learned) {
+                                Text("Önceki fişinden hatırladım", color = Color(0xFF397F4B), fontSize = 12.sp)
+                            }
                             Row {
                                 Checkbox(row.selected && canSelect, enabled = canSelect, onCheckedChange = { v ->
                                     rows = rows.map { if (it.id == row.id) it.copy(selected = v) else it }
@@ -390,6 +427,11 @@ fun ReceiptBarcodeScreen(
                             )
                             }
                         }
+                        val editor = aliases.edit()
+                        chosen.filter { it.name != it.original && it.key.isNotBlank() }.forEach { row ->
+                            editor.putString(row.key, IngredientCategoryClassifier.catalogName(row.name))
+                        }
+                        editor.apply()
                         success = if (saved == 0) "Bu satırlar daha önce eklendi." else "$saved satır stoklara eklendi."
                         rows = rows.filterNot { it.id in chosen.map { row -> row.id } }
                     } catch (e: Exception) { error = "Kayıt hatası: ${e.localizedMessage}" }

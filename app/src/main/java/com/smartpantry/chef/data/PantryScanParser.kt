@@ -28,12 +28,25 @@ fun parseReceiptPurchaseDate(text: String): String? = Regex("""\b(\d{1,2})\s*[./
         "%02d.%02d.%s".format(Locale.ROOT, match.groupValues[1].toInt(), match.groupValues[2].toInt(), match.groupValues[3])
     }.firstOrNull { pantryDate(it) != null }
 
-data class ReceiptFood(val name: String, val amount: ScannedAmount?, val printed: String)
+data class ReceiptFood(
+    val name: String, val amount: ScannedAmount?, val printed: String,
+    val key: String, val id: Int, val learned: Boolean
+)
 
-fun receiptFoods(text: String): List<ReceiptFood> = buildList {
+// Match whole labels. Keep pack sizes and variants, discard prices and purchase counts.
+private fun receiptKey(label: String): String = label.lowercase(Locale.ROOT)
+    .replace('ı', 'i')
+    .replace(Regex("""^\d+\s*[x×]\s+(?=[a-z])"""), "")
+    .replace(Regex("""\s+\d+[.,]\s*\d{2}\s*(?:tl|₺)?\s*$"""), "")
+    .replace(Regex("""[^a-z0-9]+"""), " ").trim()
+
+fun receiptFoods(
+    text: String, aliases: Map<String, *> = emptyMap<String, String>(), includeUnknown: Boolean = false
+): List<ReceiptFood> = buildList {
     var prefix = ""
+    var knownIndex = 0
     val ignored = Regex("""(?i)\b(kdv|toplam|tutar|nakit|kart|vergi|fiş|tarih|saat|para|ödeme|indirim|market|mağaza|adres|fatura|müşteri|poşet|poset|torba|mendil|kokulu|aromalı|şampuan|sabun|temizleyici|deterjan|peçete|kasa|kasiyer|sokak|cadde|mahallesi|mahalle|telefon|tel)\b""")
-    for (raw in text.lineSequence()) {
+    for ((lineNumber, raw) in text.lineSequence().withIndex()) {
         val line = raw.trim().replace(Regex("""\s+"""), " ")
         if (line.isBlank()) continue
         val previous = prefix
@@ -49,8 +62,17 @@ fun receiptFoods(text: String): List<ReceiptFood> = buildList {
             .replace(Regex("""(?i)\bb[iıİ]ber\s+s[iıİ]vr[iıİ]\b"""), "sivri biber")
             .replace(Regex("""(?i)\btulum pe\b"""), "tulum peyniri")
             .replace(Regex("""(?i)\bp[o0][gğ]a[cç]a\b"""), "poğaça")
-        if (Regex("""(?i)\bsut\s+kop""").containsMatchIn(label)) continue
-        val name = IngredientCategoryClassifier.catalogName(label) ?: continue
+        val key = receiptKey(label)
+        val standard = if (Regex("""(?i)\bsut\s+kop""").containsMatchIn(label)) null
+            else IngredientCategoryClassifier.catalogName(label)
+        // Preserve existing receipt operation IDs even after learning a skipped line.
+        val id = if (standard == null) -lineNumber - 1 else knownIndex++
+        if (Regex("""\b(musteri|belge|ettn|siparis|tarih\d*|magazacilik|mgz|mh|mail|vkn|mersis|fis|kdv|kasiyer|toplam|poset)\b|\d{9,}""")
+                .containsMatchIn(key)) continue
+        val learned = (aliases[key] as? String)?.takeIf { it == IngredientCategoryClassifier.catalogName(it) }
+        val name = learned ?: standard
+        if (name == null && (!includeUnknown || !Regex("[a-z]{3}").containsMatchIn(key) ||
+                parseReceiptPurchaseDate(line) != null)) continue
         val pack = Regex("""(?i)\b(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?\s*(?:g|gr|kg|ml|l|lt))\b""").find(line)
         val each = parseScannedAmount(pack?.groupValues?.get(2) ?: line)
         val preceding = parseScannedAmount(previous)
@@ -62,7 +84,7 @@ fun receiptFoods(text: String): List<ReceiptFood> = buildList {
                 ScannedAmount((count * each.quantity.toDouble()).toString().removeSuffix(".0"), each.unit)
             else -> each ?: preceding
         }
-        add(ReceiptFood(name, amount, "$previous $line".trim()))
+        add(ReceiptFood(name.orEmpty(), amount, "$previous $line".trim(), key, id, learned != null))
     }
 }
 

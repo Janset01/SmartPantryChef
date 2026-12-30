@@ -4,6 +4,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PantryScanParserTest {
+    @Test fun correctedLabelsSurvivePriceChangesWithoutReusingAmountsOrChangingOtherRowIds() {
+        val receipt = "KLSK BSK 95 G 25,90\nDOMATES"
+        val first = receiptFoods(receipt, includeUnknown = true).first()
+        assertEquals("", first.name)
+        val aliases = mapOf(first.key to "bisküvi")
+        val next = receiptFoods("2 X 35,50\nklsk  bsk 95 g 35,50\nDOMATES", aliases)
+        assertEquals("bisküvi", next.first().name)
+        assertTrue(next.first().learned)
+        assertEquals(ScannedAmount("190", "Gram"), next.first().amount)
+        assertEquals(receiptFoods(receipt).single().id, next.last().id)
+        assertTrue(receiptFoods("KLSK BSK 195 G", aliases).isEmpty())
+        assertTrue(receiptFoods("SABUN", mapOf("sabun" to "süt"), true).isEmpty())
+    }
+
+    @Test fun correctionOverridesAutomaticGuessForThisLabelOnly() {
+        val key = receiptFoods("ABC SÜT %1 *25,99").single().key
+        val rows = receiptFoods("ABC SUT %1 *45,99\nXYZ SÜT", mapOf(key to "yoğurt"))
+        assertEquals(listOf("yoğurt", "süt"), rows.map { it.name })
+    }
+
     @Test fun receiptKeepsSeparateLinesAndFiltersMisleadingLabels() {
         val rows = receiptFoods("""
             TARABYA250G TULUM PE

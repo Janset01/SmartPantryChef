@@ -4,9 +4,7 @@ Repository: `Janset01/SmartPantryChef`. Use the local Git and GitHub CLI command
 
 ## Menü defteri
 
-- Menü veya sayfa çalışmasına başlarken `docs/MENU_DEFTERI.md` içindeki ilgili bölümü oku. Kullanıcı bir değişiklik istediğinde, ertelediğinde veya iptal ettiğinde aynı bölümdeki durumu güncelle.
-- Bekleyen isteği sayfa, etkilenen bölüm, beklenen davranış ve amacıyla yaz. Karar verilmemiş önerileri yapılacak işlerden ayrı tut. İstenen değişikliği henüz uygulanmış gibi gösterme.
-- Değişiklik tamamlanınca eski anlatımı güncel davranışla değiştir ve bekleyen maddeyi kaldır. Defterin başındaki özeti de güncelle. Hata geçmişi, deneme sayısı ve günlük ekleme. Defter güncellemesini ilgili değişiklikle aynı commit'e dahil et.
+- Menü defteri takibi duraklatıldı. Kullanıcı tekrar isteyene kadar `docs/MENU_DEFTERI.md` dosyasını otomatik okuma veya güncelleme. Mevcut defteri koru.
 
 ## Before each update
 
