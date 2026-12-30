@@ -60,9 +60,10 @@
 ### Bugün ne pişirsem? · Tamamlandı
 
 - **Konuşma balonu ve tencere** bugün veya önümüzdeki beş gün içinde tarihi dolacak ürünleri en yakından başlayarak sırayla gösterir. Sağdaki hareketli tencere, balon ve ilgili tarifler aynı kutudadır.
-- **Ürün geçişi** sekiz saniyede bir yapılır. Aynı ürünün farklı alışları için en yakın tarih kullanılır. Kartlarla etkileşim geçişi duraklatır. Kullanıcı devam edebilir, başka ürüne geçebilir veya oklarla aynı ürünün tariflerini gezebilir.
+- **Ürün geçişi** sekiz saniyede bir yapılır. Aynı ürünün farklı alışları için en yakın tarih kullanılır. Kartlarla etkileşim bekleme süresini yeniler. Kullanıcı “Sonraki ürün” ile ürünü değiştirebilir veya oklarla aynı ürünün tariflerini gezebilir.
+- **Stoktan ürün veya tarif ara** alanına dokununca eldeki kullanılabilir ürünler ve tarifler görünür. Yazdıkça öneriler daralır. Örneğin “domates” yazınca tarif adları ve malzemeler aranır. Stoktaki domates seçilince yalnızca malzemelerinde domates olan tarifler kalır. Kategori, süre, puan ve sıralama filtreleri birlikte kullanılabilir.
 - **Kategoriler ve filtreler** stok uyumunu ve eksikleri gösterir. “Hazır” için tüm miktarlar yeterlidir. “Az Eksik” için 1–2 malzeme eksiktir. Tarihi geçmiş ürünler yeterlilik hesabına girmez.
-- **Porsiyon** öneriden tarif detayına taşınır. Örneğin dört kişilik tarifteki iki bardak un, iki kişi için bir bardağa iner. Onaylanırsa stoktan yaklaşık 100 g un düşer. Tariften geri dönünce kategori, arama, filtre ve porsiyon korunur.
+- **Porsiyon** tarif detayında seçilir. Öneriler tarifin kayıtlı miktarlarına göre hesaplanır. Örneğin dört kişilik tarifteki iki bardak un, iki kişi için bir bardağa iner. Onaylanırsa stoktan yaklaşık 100 g un düşer. Tariften geri dönünce kategori, arama, seçilen ürün ve filtreler korunur.
 - **Boş stok** kullanıcıyı ürün eklemeye yönlendirir. Arama sonucu bulunamaması ile kategorinin boş olması ayrı mesajlarla anlatılır.
 
 ### Haftalık Plan · Sırada

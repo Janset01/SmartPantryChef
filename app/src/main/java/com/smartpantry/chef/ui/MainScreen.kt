@@ -110,7 +110,6 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
 
     var openStocks by remember { mutableStateOf(false) }
     var openAdd by remember { mutableStateOf(false) }
-    var suggestionServings by remember(showPantrySuggestions) { mutableStateOf<Int?>(null) }
     val suggestionState = if (showPantrySuggestions) rememberSaveableStateHolder() else null
     val atHome = selectedIndex == 0 && selectedRecipe == null && selectedMenuCollection == null &&
         !showCategoryScreen && !showProfessionalKitchen && !showPantrySuggestions &&
@@ -274,7 +273,6 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
 
                         RecipeDetailScreen(
                             recipe = selectedRecipe!!,
-                            initialServings = suggestionServings,
 
                             onBack = {
                                 selectedRecipe = null
@@ -372,8 +370,7 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
                             showPantrySuggestions = false
                         },
 
-                        onRecipeClick = { recipe, portions ->
-                            suggestionServings = portions
+                        onRecipeClick = { recipe ->
                             selectedRecipe = recipe
                         }
                     )

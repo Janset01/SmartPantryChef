@@ -37,7 +37,7 @@ private val searchCream = Color(0xFFFFF8F2)
 private val searchMuted = Color(0xFF51453D)
 
 @Composable
-internal fun RecipeFilterDialog(filters: RecipeSearchFilters, onChange: (RecipeSearchFilters) -> Unit, onDismiss: () -> Unit, onApply: () -> Unit) {
+internal fun RecipeFilterDialog(filters: RecipeSearchFilters, onChange: (RecipeSearchFilters) -> Unit, onDismiss: () -> Unit, pantry: Boolean = false, onApply: () -> Unit) {
     AlertDialog(
         onDismissRequest = { onDismiss() },
         title = {
@@ -90,7 +90,8 @@ internal fun RecipeFilterDialog(filters: RecipeSearchFilters, onChange: (RecipeS
                 }
                 Text("Sıralama", fontWeight = FontWeight.Bold, color = searchInk)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    listOf("En yeni", "En yüksek puan").forEach { option ->
+                    (if (pantry) listOf("Stok uyumu", "En yeni", "En yüksek puan")
+                    else listOf("En yeni", "En yüksek puan")).forEach { option ->
                         FilterChip(
                             selected = filters.sort == option,
                             onClick = { onChange(filters.copy(sort = option)) },
@@ -108,7 +109,7 @@ internal fun RecipeFilterDialog(filters: RecipeSearchFilters, onChange: (RecipeS
         },
         dismissButton = {
             TextButton(onClick = {
-                onChange(RecipeSearchFilters())
+                onChange(if (pantry) RecipeSearchFilters(sort = "Stok uyumu") else RecipeSearchFilters())
             }) { Text("Sıfırla", color = searchOrange) }
         },
         containerColor = searchCream

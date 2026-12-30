@@ -15,7 +15,7 @@ class SuggestionsTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
     private lateinit var db: AppDatabase
     private var add = false
-    private var selected: Int? = null
+    private var selected: String? = null
 
     @Before fun open() {
         db = Room.inMemoryDatabaseBuilder(ui.activity, AppDatabase::class.java).build()
@@ -26,7 +26,7 @@ class SuggestionsTest {
     private fun show() {
         ui.setContent {
             MaterialTheme {
-                PantryRecipeSuggestionsScreen({}, { _, portions -> selected = portions },
+                PantryRecipeSuggestionsScreen({}, { selected = it.name },
                     { add = true }, database = db)
             }
         }
@@ -43,7 +43,7 @@ class SuggestionsTest {
         ui.runOnIdle { Assert.assertTrue(add) }
     }
 
-    @Test fun changingPortionsRechecksQuantitiesAndPassesSelection() {
+    @Test fun stockSearchShowsIngredientsAndOpensRecipeWithoutConsuming() {
         val title = "Ev yapımı bol kabaran uzun isimli kahvaltılık sade pankek tarifi"
         runBlocking {
             val id = db.recipeDao().insertRecipe(Recipe(name = title, category = "Kahvaltı",
@@ -56,13 +56,14 @@ class SuggestionsTest {
         }
         show()
         find("Stok uyumu %0 · 1 eksik").assertExists()
-        find("Porsiyon seç").performClick()
-        ui.onNode(hasSetTextAction()).performTextInput("0")
-        ui.onNodeWithText("0 kişilik").assertDoesNotExist()
-        ui.onNode(hasSetTextAction()).performTextInput("2")
-        find("Tüm malzemeler evde var").assertExists()
+        ui.onNodeWithText("Porsiyon seç").assertDoesNotExist()
+        ui.onNode(hasSetTextAction()).performTextInput("pankek")
+        find(title).assertExists()
+        ui.onNode(hasSetTextAction()).performTextReplacement("u")
+        find("Un").performClick()
+        find("Stok uyumu %0 · 1 eksik").assertExists()
         find(title).performClick()
-        ui.runOnIdle { assertEquals(2, selected) }
+        ui.runOnIdle { assertEquals(title, selected) }
         runBlocking {
             assertEquals(100.0, db.ingredientDao().getAllIngredients().single().remainingQuantity, 0.0)
         }

@@ -4,10 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.input.KeyboardType
 import com.smartpantry.chef.data.isUsableForCooking
 import androidx.compose.runtime.key
 import kotlinx.coroutines.delay
@@ -157,7 +159,7 @@ private fun suggestionPressScale(source: MutableInteractionSource): Float {
 @Composable
 fun PantryRecipeSuggestionsScreen(
     onBack: () -> Unit,
-    onRecipeClick: (Recipe, Int?) -> Unit,
+    onRecipeClick: (Recipe) -> Unit,
     onAddStock: () -> Unit,
     initialFilter: String = "BEST",
     database: AppDatabase = AppDatabase.getDatabase(LocalContext.current)
@@ -191,25 +193,34 @@ fun PantryRecipeSuggestionsScreen(
     }
     var loadError by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableStateOf(0) }
-    var targetPortions by rememberSaveable { mutableStateOf("") }
     var categorySearch by rememberSaveable { mutableStateOf("") }
-    val portions = targetPortions.toIntOrNull()?.takeIf { it > 0 }
-    val openRecipe: (Recipe) -> Unit = { onRecipeClick(it, portions) }
+    var stockChoice by rememberSaveable { mutableStateOf<String?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var foods by remember { mutableStateOf<List<String>>(emptyList()) }
+    var ingredientKeys by remember { mutableStateOf<Map<Int, Set<String>>>(emptyMap()) }
+    val defaultFilters = RecipeSearchFilters(sort = "Stok uyumu")
+    var filters by rememberSaveable(stateSaver = recipeSearchFiltersSaver) { mutableStateOf(defaultFilters) }
+    var showFilters by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     var expiringRecommendations by remember {
         mutableStateOf<List<ExpiringRecipeRecommendation>>(emptyList())
     }
 
-    LaunchedEffect(targetPortions, retry) {
+    LaunchedEffect(retry) {
         isLoading = true
         loadError = null
         try {
         val recipes = recipeDao.getAllRecipes()
         val pantryIngredients = ingredientDao.getAllIngredients()
         hasStock = pantryIngredients.any { it.remainingQuantity > 0 }
-        hasUsableStock = pantryIngredients.any { it.isUsableForCooking() }
+        foods = pantryIngredients.filter { it.isUsableForCooking() && it.name.isNotBlank() }
+            .map { it.name.trim() }.distinctBy(::normalizePantryIngredientName)
+        hasUsableStock = foods.isNotEmpty()
         val allRecipeIngredients =
             recipeIngredientDao.getAllRecipeIngredients()
-
+        ingredientKeys = allRecipeIngredients.groupBy { it.recipeId }.mapValues { (_, rows) ->
+            rows.mapTo(mutableSetOf()) { normalizePantryIngredientName(it.name) }
+        }
         val calculatedMatches =
             recipes.map { recipe ->
                 val ingredientsForRecipe =
@@ -219,9 +230,7 @@ fun PantryRecipeSuggestionsScreen(
 
                 RecipeMatcher.matchRecipe(
                     recipe = recipe,
-                    recipeIngredients = portions?.let {
-                        portionIngredients(ingredientsForRecipe, recipeServingCount(recipe.servings), it)
-                    } ?: ingredientsForRecipe,
+                    recipeIngredients = ingredientsForRecipe,
                     pantryIngredients = pantryIngredients
                 )
             }
@@ -258,8 +267,23 @@ fun PantryRecipeSuggestionsScreen(
         categoryKey = null
         selectedFilter = SuggestionFilter.BEST
         categorySearch = ""
+        searching = false
+        stockChoice = null
+        filters = defaultFilters
+        focus.clearFocus()
     }
-    BackHandler(enabled = selectedCategory != null) { backToCategories() }
+    val resultsOpen = selectedCategory != null || searching
+    BackHandler(enabled = resultsOpen) { backToCategories() }
+    if (showFilters) {
+        var draft by remember { mutableStateOf(filters) }
+        RecipeFilterDialog(draft, { draft = it }, { showFilters = false }, pantry = true) {
+            filters = draft
+            if (draft.category != "Tümü") categoryKey = null
+            searching = true
+            showFilters = false
+            focus.clearFocus()
+        }
+    }
     if (isLoading && matches.isEmpty()) {
         Text("Tarifler kontrol ediliyor…", Modifier.padding(16.dp))
         return
@@ -270,19 +294,19 @@ fun PantryRecipeSuggestionsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFFFF8F2))
-            .verticalScroll(if (selectedCategory == null) categoriesScroll else recipesScroll)
+            .verticalScroll(if (resultsOpen) recipesScroll else categoriesScroll)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
 
         TextButton(
-            onClick = { if (selectedCategory == null) onBack() else backToCategories() },
+            onClick = { if (resultsOpen) backToCategories() else onBack() },
             interactionSource = backPress,
             modifier = Modifier.graphicsLayer { scaleX = backScale; scaleY = backScale },
             shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFA53C17))
         ) {
             Text(
-                if (selectedCategory == null) {
+                if (!resultsOpen) {
                     "← Buzdolabıma Dön"
                 } else {
                     "← Kategoriler"
@@ -295,28 +319,54 @@ fun PantryRecipeSuggestionsScreen(
                 fontFamily = FontFamily.Serif, fontSize = 27.sp, lineHeight = 32.sp,
                 fontWeight = FontWeight.Bold, color = Color(0xFF493028))
         }
-        var editPortions by rememberSaveable { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (selectedCategory == null) {
-                Text("Stoklarına göre öneriler",
-                    Modifier.weight(1f, fill = false).background(Color(0xFFEAF0D9), RoundedCornerShape(18.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF465820))
+        if (hasUsableStock) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = categorySearch,
+                    onValueChange = { categorySearch = it; stockChoice = null; searching = true },
+                    modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) searching = true },
+                    placeholder = { Text("Stoktan ürün veya tarif ara", fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    trailingIcon = if (!searching) null else ({
+                        IconButton(onClick = {
+                            categorySearch = ""
+                            stockChoice = null
+                            searching = false
+                            filters = defaultFilters
+                            focus.clearFocus()
+                        }) { Icon(Icons.Default.Close, "Aramayı temizle") }
+                    }),
+                    shape = RoundedCornerShape(16.dp), singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White, focusedBorderColor = Color(0xFFDC610E))
+                )
+                RecipeFilterButton { showFilters = true }
             }
-            TextButton(onClick = { editPortions = !editPortions },
-                colors = ButtonDefaults.textButtonColors(containerColor = Color(0xFFFFEADB), contentColor = Color(0xFF923808))) {
-                Text(if (targetPortions.isBlank()) "Porsiyon seç" else "$targetPortions kişilik")
-                Text(if (editPortions) "  ▴" else "  ▾")
+            if (searching) {
+                val suggestions = foods.filter {
+                    normalizePantryIngredientName(it).contains(normalizePantryIngredientName(categorySearch))
+                }.sortedByDescending { it.equals(categorySearch.trim(), ignoreCase = true) }
+                if (suggestions.isNotEmpty()) {
+                    Text("Stoklarındaki ürünler", color = Color(0xFF52612C), fontWeight = FontWeight.SemiBold)
+                    key(categorySearch) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(suggestions, key = { it }) { food ->
+                                FilterChip(selected = stockChoice == food, onClick = {
+                                    stockChoice = if (stockChoice == food) null else food
+                                    categorySearch = stockChoice.orEmpty()
+                                    focus.clearFocus()
+                                }, label = { Text(food) })
+                            }
+                        }
+                    }
+                }
+                if (filters != defaultFilters) {
+                    TextButton(onClick = { filters = defaultFilters }) { Text("Filtreleri temizle") }
+                }
+            } else if (selectedCategory == null) {
+                Text("Stoklarına göre öneriler", Modifier.padding(bottom = 8.dp),
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF465820))
             }
-        }
-        if (editPortions) {
-            OutlinedTextField(targetPortions, { targetPortions = it.filter { c -> c in '0'..'9' }.trimStart('0').take(3) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                label = { Text("Kişi sayısı") }, placeholder = { Text("Tarifteki miktar") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Spacer(Modifier.height(12.dp))
         }
         when {
             loadError != null -> { Text(loadError!!); Button(onClick = { retry++ }) { Text("Tekrar dene") } }
@@ -331,11 +381,11 @@ fun PantryRecipeSuggestionsScreen(
                 )
             }
 
-            selectedCategory == null -> {
+            !resultsOpen -> {
                 CategorySelectionContent(
                     matches = matches, engagements = engagements, toggleSaved = toggleSaved,
                     expiringRecommendations = expiringRecommendations,
-                    onRecipeClick = openRecipe,
+                    onRecipeClick = onRecipeClick,
                     onCategoryClick = {
                         categoryKey = it.databaseValue
                         selectedFilter = SuggestionFilter.BEST
@@ -346,16 +396,16 @@ fun PantryRecipeSuggestionsScreen(
 
             else -> {
                 CategoryRecipesContent(
-                    category = selectedCategory, engagements = engagements, toggleSaved = toggleSaved,
-                    matches = matches,
+                    category = selectedCategory ?: MealCategory("*", "Tüm tarifler", "🍽️"),
+                    engagements = engagements, toggleSaved = toggleSaved,
+                    matches = matches, filters = filters, stockChoice = stockChoice, ingredientKeys = ingredientKeys,
                     expiringRecommendations = expiringRecommendations,
                     selectedFilter = selectedFilter,
                     search = categorySearch,
-                    onSearchChange = { categorySearch = it },
                     onFilterChange = {
                         selectedFilter = it
                     },
-                    onRecipeClick = openRecipe
+                    onRecipeClick = onRecipeClick
                 )
             }
         }
@@ -385,15 +435,15 @@ private fun CategorySelectionContent(
                 maxWidth * 0.84f else (maxWidth - 10.dp) / 2
             val count = expiringRecommendations.size
             var activeFood by rememberSaveable { mutableStateOf<String?>(null) }
-            var paused by rememberSaveable { mutableStateOf(false) }
+            var interaction by remember { mutableStateOf(0) }
             val index = expiringRecommendations.indexOfFirst { it.ingredientName == activeFood }.coerceAtLeast(0)
             val current = expiringRecommendations.getOrNull(index)
             val list = key(current?.ingredientName) { rememberLazyListState() }
             fun nextFood() {
                 activeFood = expiringRecommendations[(index + 1) % count].ingredientName
             }
-            LaunchedEffect(current, paused, list.isScrollInProgress, count) {
-                if (count > 1 && !paused && !list.isScrollInProgress) {
+            LaunchedEffect(current, interaction, list.isScrollInProgress, count) {
+                if (count > 1 && !list.isScrollInProgress) {
                     delay(8_000L)
                     nextFood()
                 }
@@ -404,9 +454,6 @@ private fun CategorySelectionContent(
                     if (count > 1) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { paused = !paused }) {
-                                Text(if (paused) "▶ Devam et" else "Ⅱ Duraklat", color = Color(0xFF873309))
-                            }
                             Text("${index + 1} / $count", fontSize = 13.sp, color = Color(0xFF583820))
                             TextButton(onClick = { nextFood() }) {
                                 Text("Sonraki ürün →", color = Color(0xFF873309))
@@ -425,7 +472,7 @@ private fun CategorySelectionContent(
                     modifier = Modifier.pointerInput(count) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            if (count > 1) paused = true
+                            interaction++
                         }
                     }) {
                     items(current?.recipes ?: matches.take(6), key = { it.recipe.id }) { match ->
@@ -441,7 +488,7 @@ private fun CategorySelectionContent(
                         for (forward in listOf(false, true)) {
                             val enabled = if (forward) list.canScrollForward else list.canScrollBackward
                             IconButton(enabled = enabled, onClick = {
-                                if (count > 1) paused = true
+                                interaction++
                                 scope.launch {
                                     val target = list.firstVisibleItemIndex + if (forward) 1 else -1
                                     list.animateScrollToItem(target.coerceAtLeast(0))
@@ -581,7 +628,9 @@ private fun CategoryRecipesContent(
     expiringRecommendations: List<ExpiringRecipeRecommendation>,
     selectedFilter: SuggestionFilter,
     search: String,
-    onSearchChange: (String) -> Unit,
+    filters: RecipeSearchFilters,
+    stockChoice: String?,
+    ingredientKeys: Map<Int, Set<String>>,
     onFilterChange: (SuggestionFilter) -> Unit,
     onRecipeClick: (Recipe) -> Unit
 ) {
@@ -594,16 +643,20 @@ private fun CategoryRecipesContent(
         }
     }
 
-    val categoryMatches =
-        matches
-            .filter {
-                categoryMatchesRecipe(it.recipe, category)
-            }
-            .filter { recipeMatch ->
-                val q = search.trim()
-                q.isBlank() || recipeMatch.recipe.name.contains(q, ignoreCase = true) ||
-                    recipeMatch.recipe.ingredients.contains(q, ignoreCase = true)
-            }
+    val query = normalizePantryIngredientName(search)
+    val sorted = searchRecipes(matches.map { it.recipe }, engagements, "", filters)
+    val order = sorted.mapIndexed { index, recipe -> recipe.id to index }.toMap()
+    val categoryMatches = matches.filter { match ->
+        val recipe = match.recipe
+        val keys = ingredientKeys[recipe.id].orEmpty()
+        recipe.id in order && categoryMatchesRecipe(recipe, category) &&
+            if (stockChoice != null) normalizePantryIngredientName(stockChoice) in keys
+            else query.isBlank() || normalizePantryIngredientName(recipe.name).contains(query) ||
+                normalizePantryIngredientName(recipe.category).contains(query) ||
+                keys.any { it.contains(query) }
+    }.let { candidates ->
+        if (filters.sort != "Stok uyumu") candidates.sortedBy { order[it.recipe.id] }
+        else candidates
             .sortedWith(
                 compareBy<RecipeMatch> {
                     when (it.status) {
@@ -617,6 +670,7 @@ private fun CategoryRecipesContent(
                     it.compatibilityPercent
                 }
             )
+    }
 
     val filteredMatches =
         when (selectedFilter) {
@@ -634,33 +688,8 @@ private fun CategoryRecipesContent(
                 }
         }
 
-    Text(
-        text = "${category.emoji} ${category.title}",
-        fontSize = 28.sp,
-        fontWeight = FontWeight.Bold,
-        color = Color(0xFF493028)
-    )
-
-    Text("Stoklarına ve son kullanma tarihlerine göre sıralandı.",
-        Modifier.padding(top = 4.dp, bottom = 10.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF52612C))
-
-    OutlinedTextField(
-        value = search,
-        onValueChange = onSearchChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text("Bu kategoride tarif ara") },
-        placeholder = { Text("Tarif adı veya malzeme yaz...") },
-        singleLine = true,
-        shape = RoundedCornerShape(17.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White,
-            focusedBorderColor = Color(0xFFEF712B),
-            unfocusedBorderColor = Color(0xFFE6D6CB)
-        )
-    )
-
-    Spacer(modifier = Modifier.height(18.dp))
+    Text(if (category.databaseValue == "*") "Tarifler · ${filteredMatches.size}" else "${category.emoji} ${category.title}",
+        fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF493028))
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -709,8 +738,12 @@ private fun CategoryRecipesContent(
     if (categoryMatches.isEmpty()) {
 
         SmallInfoCard(
-            text = if (search.isNotBlank()) "Aramana uygun tarif bulunamadı."
-                else "Bu kategoride henüz tarif yok."
+            text = when {
+                stockChoice != null -> "Bu ürünle eşleşen tarif bulunamadı."
+                search.isNotBlank() -> "Aramana uygun tarif bulunamadı."
+                filters.isActive -> "Filtrelere uygun tarif bulunamadı."
+                else -> "Bu kategoride henüz tarif yok."
+            }
         )
 
     } else if (filteredMatches.isEmpty()) {
