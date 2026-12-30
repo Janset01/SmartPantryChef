@@ -1,6 +1,6 @@
 # Smart Pantry & Chef · Menü defteri
 
-**Kaldığımız yer** — Buzdolabım içindeki Stoklar ve Bugün ne pişirsem? ilk sürüm için tamamlandı. Sırada Haftalık Plan var.
+**Kaldığımız yer** — Buzdolabım içindeki Stoklar ve Bugün ne pişirsem? ilk sürüm için tamamlandı. Ürün Ekle'de fişten toplu giriş var. Kamera kontrolleri fiziksel cihazda yapılacak. Sırada Haftalık Plan var.
 
 | Alt menü | Şu an ne işe yarıyor? | Durum |
 | --- | --- | --- |
@@ -87,7 +87,8 @@
 ### Ortak Mutfak ve ürün tarama · Ayrıca doğrulanacak
 
 - **Ortak Mutfak** paylaşım ve üyelik akışlarını içerir. Birden fazla hesap ve cihazla doğrulama ayrı tutulur. [Altyapı notları](ORTAK_MUTFAK_ALTYAPISI.md)
-- **Ürün ekleme** için gerçek fiş, barkod ve ambalajlarla kamera ve izin akışları fiziksel cihazda kontrol edilecek. Tarih bildirimlerinin teslimi de cihazda doğrulanacak.
+- **Ürün Ekle → Fiş Tara** kameradan veya galeriden fişin tamamını okur. Katalogla eşleşen gıdaları fiş satırı, miktar, kategori ve değiştirilebilir saklama alanıyla gösterir. Miktarı belirsiz satırlar seçili gelmez. Kullanıcı seçtiklerini onaylayınca alış tarihi olarak fiş tarihi kaydedilir. Tarih okunamadığında elle girilir. SKT ayrı ve isteğe bağlıdır.
+- **Cihaz kontrolü** için gerçek fiş, barkod ve ambalajlarla kamera ve izin akışları fiziksel cihazda kontrol edilecek. Tarih bildirimlerinin teslimi de cihazda doğrulanacak.
 
 <a id="profil"></a>
 ## Profil

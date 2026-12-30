@@ -218,7 +218,7 @@ fun PackageDateScannerScreen(
                     Box(Modifier.size(102.dp).clip(RoundedCornerShape(14.dp))
                         .background(Color(0xFFFFE1CD)), contentAlignment = Alignment.Center) {
                         if (imageUri != null) Image(rememberAsyncImagePainter(imageUri), contentDescription = "Çekilen ambalaj",
-                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                         else Text("🥛", fontSize = 48.sp)
                     }
                     Spacer(Modifier.width(13.dp))
@@ -297,13 +297,15 @@ fun PackageDateScannerScreen(
 @Composable
 internal fun PantryLiveCamera(
     modifier: Modifier,
+    receipt: Boolean = false,
     onPhoto: (Uri) -> Unit,
     onError: (String) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
-    val preview = remember { PreviewView(context) }
-    val imageCapture = remember { ImageCapture.Builder().build() }
+    val preview = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+    val imageCapture = remember { ImageCapture.Builder()
+        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }
     DisposableEffect(context, lifecycle) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
@@ -323,7 +325,7 @@ internal fun PantryLiveCamera(
     }
     Box(modifier) {
         AndroidView(factory = { preview }, modifier = Modifier.fillMaxSize())
-        Box(Modifier.align(Alignment.Center).fillMaxWidth(.78f).height(115.dp)
+        if (!receipt) Box(Modifier.align(Alignment.Center).fillMaxWidth(.88f).height(155.dp)
             .background(Color.Transparent).border(2.dp, Color.White, RoundedCornerShape(16.dp)))
         Button(onClick = {
             val outputDir = File(context.cacheDir, "scanner_photos").apply { mkdirs() }

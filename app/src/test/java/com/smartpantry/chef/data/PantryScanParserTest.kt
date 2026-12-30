@@ -4,6 +4,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PantryScanParserTest {
+    @Test fun receiptKeepsSeparateLinesAndFiltersMisleadingLabels() {
+        val rows = receiptFoods("""
+            TARABYA250G TULUM PE
+            TARABYA250G TULUM PE
+            ALIŞVERİŞ POŞETİ
+            ETÍ TARTINİ 171 G
+            3 X 35, 50
+            NSFC SUT KÖP 10LU
+            LİMON KOKULU SABUN
+            1,535 kg X 14,90
+            SALATALIK
+            BiBER SiVRİ PAKET
+            DOMATES KOKTEYL PAKE 29,90
+            TOPLAM 500,00
+        """.trimIndent())
+        assertEquals(listOf("tulum peyniri", "tulum peyniri", "salatalık", "sivri biber", "domates"), rows.map { it.name })
+        assertEquals(ScannedAmount("250", "Gram"), rows.first().amount)
+        assertEquals(ScannedAmount("1.535", "Kilogram"), rows[2].amount)
+        assertNull(rows.last().amount)
+    }
+
+    @Test fun receiptRecognizesPackCountsAndSpacedDates() {
+        assertEquals("18.05.2023", parseReceiptPurchaseDate("18 . 05 . 2023"))
+        assertEquals(ScannedAmount("240", "Gram"), receiptFoods("3 X 6,95\nPOĞAÇA / AÇMA 80G").single().amount)
+        assertEquals(ScannedAmount("330", "Gram"), receiptFoods("BİSKÜVİ 3X110 G").single().amount)
+    }
+
     @Test fun explicitAmountsAreReadButPricesAreNotQuantities() {
         assertEquals(ScannedAmount("0.75", "Kilogram"), parseScannedAmount("Çilek 0,75 KG 89,90 TL"))
         assertEquals(ScannedAmount("500", "Mililitre"), parseScannedAmount("Marka süt 500 ml"))

@@ -1,5 +1,9 @@
 package com.smartpantry.chef.ui.screens
 
+import androidx.room.withTransaction
+import com.smartpantry.chef.data.IngredientCategoryClassifier
+import com.smartpantry.chef.data.suggestedStorage
+import com.smartpantry.chef.data.storageLocations
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -77,7 +81,7 @@ private suspend fun lookupProductByBarcode(code: String): BarcodeProduct? = with
 private data class ReceiptRow(
     val id: Int, val name: String, val amount: String = "1",
     val unit: String = "Adet", val date: String = "", val selected: Boolean = false,
-    val confirmedFood: Boolean = false, val location: String = "Buzdolabı"
+    val printed: String, val location: String
 )
 
 private fun validCalendarDate(date: String): Boolean = runCatching {
@@ -86,22 +90,9 @@ private fun validCalendarDate(date: String): Boolean = runCatching {
 }.getOrDefault(false)
 
 // Receipt OCR is unstructured; NEVER silently interpret price lines as verified stock.
-private fun receiptCandidates(raw: String): List<ReceiptRow> {
-    val ignored = Regex("""(?i)\b(KDV|TOPLAM|TUTAR|NAKIT|NAKİT|POS|KART|VERGI|VERGİ|FIS|FİŞ|TARIH|TARİH|SAAT|PARA|ODEME|ÖDEME|INDIRIM|İNDİRİM|KASİYER|KASIYER|BARKOD|MARKET|TESEKKUR|TEŞEKKÜR)\b""")
-    return raw.lineSequence().map { it.trim() }
-        .filter { line -> line.length in 3..65 && line.any(Char::isLetter) && !ignored.containsMatchIn(line) }
-        .filter { it.count(Char::isDigit) < it.length / 2 }
-        .distinct().take(30).mapIndexed { i, line ->
-            val name = line.replace(Regex("""\s+\d+[.,]\d{2}\s*(?:TL|₺)?\s*$"""), "")
-                .replace(Regex("""\s+"""), " ").trim()
-            run {
-                val food = if (ScannedFoodValidator.classify(name) == ScannedFoodStatus.FOOD) com.smartpantry.chef.data.IngredientCategoryClassifier.knownFoodName(name) ?: name else name
-                val amount = com.smartpantry.chef.data.parseScannedAmount(line)
-                ReceiptRow(i, food, amount = amount?.quantity ?: "", unit = amount?.unit ?: "Adet",
-                    selected = ScannedFoodValidator.classify(name) == ScannedFoodStatus.FOOD,
-                    location = com.smartpantry.chef.data.suggestedStorage(food))
-            }
-        }.filter { it.name.isNotEmpty() }.toList()
+private fun receiptCandidates(raw: String) = com.smartpantry.chef.data.receiptFoods(raw).mapIndexed { i, food ->
+    ReceiptRow(i, food.name, amount = food.amount?.quantity.orEmpty(), unit = food.amount?.unit ?: "Adet",
+        selected = food.amount != null, printed = food.printed, location = suggestedStorage(food.name))
 }
 
 @Composable
@@ -135,8 +126,8 @@ fun ReceiptBarcodeScreen(
     var saving by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf("") }
     var barcodeFoodConfirmed by remember(barcode) { mutableStateOf(false) }
-    var rejectedNonFoodCount by remember { mutableIntStateOf(0) }
-    LaunchedEffect(barcode) {
+    LaunchedEffect(barcode, isReading) {
+        if (isReading) return@LaunchedEffect
         if (barcode.isNotBlank() && barcodeMode) {
             lookingUp = true
             productLookupStatus = "Ürün bilgileri aranıyor..."
@@ -155,11 +146,25 @@ fun ReceiptBarcodeScreen(
     fun scan(uri: Uri) {
         isReading = true
         error = ""
+        success = ""
+        rows = emptyList()
+        scannedText = ""
+        receiptPurchase = ""
+        if (barcodeMode) {
+            barcode = ""
+            lookingUp = false
+            productLookupStatus = ""
+            productName = ""
+            amount = "1"
+            unit = "Adet"
+            expiration = ""
+            barcodeFoodConfirmed = false
+        }
         try {
             val image = InputImage.fromFilePath(context, uri)
             if (barcodeMode) {
                 barcodeReader.process(image).addOnSuccessListener { codes ->
-                    barcode = codes.firstOrNull()?.rawValue.orEmpty()
+                    barcode = codes.mapNotNull { it.rawValue }.firstOrNull { it.matches(Regex("[0-9]{8,14}")) }.orEmpty()
                     if (barcode.isEmpty()) error = "Barkod bulunamadı. Net bir fotoğraf seç veya tekrar dene."
                     isReading = false
                 }.addOnFailureListener {
@@ -171,13 +176,7 @@ fun ReceiptBarcodeScreen(
                     scannedText = result.text
                     receiptPurchase = com.smartpantry.chef.data.parseReceiptPurchaseDate(result.text) ?: ""
                     receiptOperation = java.util.UUID.nameUUIDFromBytes(result.text.toByteArray()).toString()
-                    val recognized = receiptCandidates(result.text)
-                    rejectedNonFoodCount = recognized.count {
-                        ScannedFoodValidator.classify(it.name) == ScannedFoodStatus.NOT_FOOD
-                    }
-                    rows = recognized.filter {
-                        ScannedFoodValidator.classify(it.name) != ScannedFoodStatus.NOT_FOOD
-                    }
+                    rows = receiptCandidates(result.text)
                     if (rows.isEmpty()) error = "Ürün adları ayırt edilemedi. Fotoğrafı yeniden çekebilirsin."
                     isReading = false
                 }.addOnFailureListener {
@@ -219,13 +218,13 @@ fun ReceiptBarcodeScreen(
     }
     if (showLiveCamera) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            PantryLiveCamera(Modifier.fillMaxSize(),
+            PantryLiveCamera(Modifier.fillMaxSize(), receipt = !barcodeMode,
                 onPhoto = { uri -> showLiveCamera = false; scan(uri) },
                 onError = { error = it; showLiveCamera = false })
             TextButton(onClick = { showLiveCamera = false }, modifier = Modifier.align(Alignment.TopStart)) {
                 Text("✕ Kapat", color = Color.White)
             }
-            Text(if (barcodeMode) "Barkodu çerçeve içine yerleştir" else "Fişi net biçimde kadraja al",
+            Text(if (barcodeMode) "Barkodu çerçeve içine yerleştir" else "Fişin tarihini ve tüm ürünleri kadraja al",
                 color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = 65.dp))
         }
     } else Column(Modifier.fillMaxSize().background(scanCream).padding(horizontal = 16.dp)) {
@@ -234,13 +233,13 @@ fun ReceiptBarcodeScreen(
             fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = scanInk)
         Text(if (barcodeMode)
             "Barkodu fotoğraflayarak numarasını oku. Ürün adı, miktar ve tarih bilgilerini doğrula."
-        else "Fişindeki satırları okuyalım. Ürünleri tek tek kontrol edip stoklara topluca ekle.",
+        else "Fişin tamamını çek veya galeriden seç. Yalnızca katalogdaki gıdaları kontrol edip ekle.",
             color = Color(0xFF80695C), fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = ::openLiveCamera, enabled = !isReading, modifier = Modifier.weight(1f),
+            Button(onClick = ::openLiveCamera, enabled = !isReading && !saving, modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(containerColor = scanOrange)) { Text("📷 Fotoğraf çek") }
-            OutlinedButton(onClick = { gallery.launch("image/*") }, enabled = !isReading,
+            OutlinedButton(onClick = { gallery.launch("image/*") }, enabled = !isReading && !saving,
                 modifier = Modifier.weight(1f)) { Text("Galeriden seç") }
         }
         if (isReading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = scanOrange)
@@ -293,17 +292,25 @@ fun ReceiptBarcodeScreen(
             }
         } else {
             if (scannedText.isNotBlank()) {
-                Text("${rows.size} olası gıda satırı bulundu. ${rejectedNonFoodCount} gıda dışı satır ayıklandı. Şüpheli ürünler onay gerektirir.",
+                Text("${rows.size} gıda satırı • ${rows.count { it.selected }} seçili. Miktarı okunmayanları doldurup seç.",
                     fontSize = 12.sp, color = scanInk)
+            }
+            if (success.isNotBlank()) Text(success, color = Color(0xFF32804A))
+            if (rows.isNotEmpty()) {
+                OutlinedTextField(receiptPurchase, { receiptPurchase = it }, enabled = !saving,
+                    label = { Text("Fiş tarihi · GG.AA.YYYY") }, modifier = Modifier.fillMaxWidth())
+                if (!validCalendarDate(receiptPurchase)) Text("Alış tarihini fişten kontrol edip gir.", color = scanOrange)
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
                     val foodStatus = ScannedFoodValidator.classify(row.name)
-                    val canSelect = foodStatus == ScannedFoodStatus.FOOD ||
-                        (foodStatus == ScannedFoodStatus.REVIEW && row.confirmedFood)
+                    val category = IngredientCategoryClassifier.classify(row.name).mainCategory
+                    val canSelect = foodStatus == ScannedFoodStatus.FOOD &&
+                        IngredientCategoryClassifier.catalogName(row.name)?.equals(row.name.trim(), true) == true
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White),
                         shape = RoundedCornerShape(15.dp)) {
                         Column(Modifier.padding(12.dp)) {
+                            Text(row.printed, fontSize = 12.sp, color = Color.DarkGray)
                             Row {
                                 Checkbox(row.selected && canSelect, enabled = canSelect, onCheckedChange = { v ->
                                     rows = rows.map { if (it.id == row.id) it.copy(selected = v) else it }
@@ -311,34 +318,13 @@ fun ReceiptBarcodeScreen(
                                 OutlinedTextField(row.name, onValueChange = { v ->
                                     rows = rows.map {
                                         if (it.id == row.id) it.copy(
-                                            name = v, confirmedFood = false,
-                                            selected = ScannedFoodValidator.classify(v) == ScannedFoodStatus.FOOD
+                                            name = v, selected = false, location = suggestedStorage(v)
                                         ) else it
                                     }
                                 }, label = { Text("Ürün adı") }, modifier = Modifier.weight(1f))
                             }
-                            when (foodStatus) {
-                                ScannedFoodStatus.FOOD ->
-                                    Text("✓ Gıda olarak tanındı", color = Color(0xFF397F4B), fontSize = 12.sp)
-                                ScannedFoodStatus.NOT_FOOD ->
-                                    Text("Gıda dışı ürün • Stoka eklenemez", color = Color(0xFFB3261E), fontSize = 12.sp)
-                                ScannedFoodStatus.REVIEW -> {
-                                    Text("Ürün tanınamadı • Önce gıda olduğunu kontrol et",
-                                        color = Color(0xFF99622D), fontSize = 12.sp)
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = row.confirmedFood, onCheckedChange = { confirmed ->
-                                            rows = rows.map {
-                                                if (it.id == row.id) it.copy(
-                                                    confirmedFood = confirmed,
-                                                    selected = if (confirmed) it.selected else false
-                                                ) else it
-                                            }
-                                        })
-                                        Text("Bu ürün yenilebilir gıdadır, kontrol ettim.",
-                                            fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
+                            Text(if (canSelect) "${category.emoji} ${category.title}" else "Katalogdaki tam ürün adını gir.",
+                                color = if (canSelect) Color(0xFF397F4B) else scanOrange, fontSize = 13.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(row.amount, onValueChange = { v ->
                                     rows = rows.map { if (it.id == row.id) it.copy(amount = v) else it }
@@ -356,7 +342,14 @@ fun ReceiptBarcodeScreen(
                                     }
                                 }
                             }
-                            OutlinedTextField(row.location, { value -> rows = rows.map { if (it.id == row.id) it.copy(location = value) else it } }, label = { Text("Saklama konumu") })
+                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                storageLocations.forEach { place ->
+                                    FilterChip(selected = row.location == place, onClick = {
+                                        rows = rows.map { if (it.id == row.id) it.copy(location = place) else it }
+                                    }, label = { Text(place) })
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                            }
                             OutlinedTextField(row.date, onValueChange = { v ->
                                 rows = rows.map { if (it.id == row.id) it.copy(date = v) else it }
                             }, label = { Text("Ambalaj SKT'si • GG.AA.YYYY") },
@@ -368,35 +361,37 @@ fun ReceiptBarcodeScreen(
                     if (rows.isNotEmpty()) {
                         Text("Fiş tarihi satın alma tarihidir. Ambalaj SKT’si bilinmiyorsa boş bırakabilirsin.",
                             fontSize = 12.sp, color = Color(0xFF916332))
-                        if (success.isNotBlank()) Text(success, color = Color(0xFF32804A))
                     }
                 }
             }
-            OutlinedTextField(receiptPurchase, { receiptPurchase = it }, label = { Text("Fiş / satın alma tarihi (GG.AA.YYYY, isteğe bağlı)") }, modifier = Modifier.fillMaxWidth())
             val chosen = rows.filter { it.selected }
             val allValid = chosen.isNotEmpty() && chosen.all {
                 val decision = ScannedFoodValidator.classify(it.name)
-                val foodApproved = decision == ScannedFoodStatus.FOOD ||
-                    (decision == ScannedFoodStatus.REVIEW && it.confirmedFood)
+                val foodApproved = decision == ScannedFoodStatus.FOOD &&
+                    IngredientCategoryClassifier.catalogName(it.name)?.equals(it.name.trim(), true) == true
                 foodApproved && it.name.isNotBlank() &&
                     parsePositivePantryQuantity(it.amount) != null &&
-                    (it.date.isBlank() || validCalendarDate(it.date)) && it.location.isNotBlank() && (receiptPurchase.isBlank() || validCalendarDate(receiptPurchase))
+                    (it.date.isBlank() || validCalendarDate(it.date)) && it.location in storageLocations &&
+                    validCalendarDate(receiptPurchase)
             }
             Button(onClick = {
                 saving = true
+                val purchase = receiptPurchase
                 scope.launch {
                     try {
-                        chosen.forEach { row ->
+                        val saved = db.withTransaction {
+                            chosen.count { row ->
                             val amountValue = row.amount.replace(",", ".").toDouble()
                             com.smartpantry.chef.data.PantryRepository(db).add(
                                 Ingredient(name = row.name.trim(), initialQuantity = amountValue,
                                     remainingQuantity = amountValue, unit = row.unit,
-                                    expirationDate = row.date, storageLocation = row.location, purchaseDate = receiptPurchase),
+                                    expirationDate = row.date, storageLocation = row.location, purchaseDate = purchase),
                                 "receipt:$receiptOperation:${row.id}"
                             )
+                            }
                         }
-                        success = "${chosen.size} ürün kaydedildi. Buzdolabım'a dönerek kontrol edebilirsin."
-                        rows = rows.filterNot { it.selected }
+                        success = if (saved == 0) "Bu satırlar daha önce eklendi." else "$saved satır stoklara eklendi."
+                        rows = rows.filterNot { it.id in chosen.map { row -> row.id } }
                     } catch (e: Exception) { error = "Kayıt hatası: ${e.localizedMessage}" }
                     saving = false
                 }

@@ -23,10 +23,48 @@ fun parseScannedAmount(text: String): ScannedAmount? {
     return count?.takeIf { (it.toIntOrNull() ?: 0) > 0 }?.let { ScannedAmount(it, "Adet") }
 }
 
-fun parseReceiptPurchaseDate(text: String): String? = Regex("""\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b""")
+fun parseReceiptPurchaseDate(text: String): String? = Regex("""\b(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4})\b""")
     .findAll(text).map { match ->
         "%02d.%02d.%s".format(Locale.ROOT, match.groupValues[1].toInt(), match.groupValues[2].toInt(), match.groupValues[3])
     }.firstOrNull { pantryDate(it) != null }
+
+data class ReceiptFood(val name: String, val amount: ScannedAmount?, val printed: String)
+
+fun receiptFoods(text: String): List<ReceiptFood> = buildList {
+    var prefix = ""
+    val ignored = Regex("""(?i)\b(kdv|toplam|tutar|nakit|kart|vergi|fiş|tarih|saat|para|ödeme|indirim|market|mağaza|adres|fatura|müşteri|poşet|poset|torba|mendil|kokulu|aromalı|şampuan|sabun|temizleyici|deterjan|peçete|kasa|kasiyer|sokak|cadde|mahallesi|mahalle|telefon|tel)\b""")
+    for (raw in text.lineSequence()) {
+        val line = raw.trim().replace(Regex("""\s+"""), " ")
+        if (line.isBlank()) continue
+        val previous = prefix
+        prefix = ""
+        if (Regex("""(?i)^\d+(?:[.,]\d+)?\s*(?:kg|g|gr|adet)?\s*[x×]\s*[\d., ]+$""").matches(line)) {
+            prefix = line
+            continue
+        }
+        if (ignored.containsMatchIn(line) || ScannedFoodValidator.classify(line) == ScannedFoodStatus.NOT_FOOD) continue
+        // OCR can turn brand letters into accented characters and split ETÍ into "et".
+        val label = java.text.Normalizer.normalize(line.substringBefore('%').substringBefore('*'),
+            java.text.Normalizer.Form.NFD).replace(Regex("""\p{M}+"""), "")
+            .replace(Regex("""(?i)\bb[iıİ]ber\s+s[iıİ]vr[iıİ]\b"""), "sivri biber")
+            .replace(Regex("""(?i)\btulum pe\b"""), "tulum peyniri")
+            .replace(Regex("""(?i)\bp[o0][gğ]a[cç]a\b"""), "poğaça")
+        if (Regex("""(?i)\bsut\s+kop""").containsMatchIn(label)) continue
+        val name = IngredientCategoryClassifier.catalogName(label) ?: continue
+        val pack = Regex("""(?i)\b(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?\s*(?:g|gr|kg|ml|l|lt))\b""").find(line)
+        val each = parseScannedAmount(pack?.groupValues?.get(2) ?: line)
+        val preceding = parseScannedAmount(previous)
+        val count = pack?.groupValues?.get(1)?.toDoubleOrNull()
+            ?: preceding?.takeIf { it.unit == "Adet" }?.quantity?.toDoubleOrNull()
+        val amount = when {
+            preceding != null && preceding.unit != "Adet" -> preceding
+            count != null && each != null && each.unit != "Adet" ->
+                ScannedAmount((count * each.quantity.toDouble()).toString().removeSuffix(".0"), each.unit)
+            else -> each ?: preceding
+        }
+        add(ReceiptFood(name, amount, "$previous $line".trim()))
+    }
+}
 
 fun suggestedStorage(name: String): String {
     val food = IngredientCategoryClassifier.classify(name)

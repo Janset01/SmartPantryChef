@@ -215,6 +215,9 @@ object IngredientCategoryClassifier {
     // Scanners require positive food evidence, not the fuzzy category fallback.
     // Exact food phrases inside a branded receipt line are accepted; unknown
     // products must be explicitly reviewed rather than guessed.
+    fun catalogName(printedName: String): String? =
+        knownFoodName(printedName)?.let { categoryMap[normalizeIngredientCategoryText(it)]?.name }
+
     fun knownFoodName(printedName: String): String? {
         val normalized = " " + normalizeIngredientCategoryText(printedName) + " "
         val known = categoryMap.keys.filter { it.isNotBlank() && normalized.contains(" $it ") }.maxByOrNull { it.length } ?: return null
