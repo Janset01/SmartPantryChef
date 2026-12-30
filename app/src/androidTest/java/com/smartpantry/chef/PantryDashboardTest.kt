@@ -218,7 +218,7 @@ class PantryDashboardTest {
 
     @Test fun fullCatalogKeepsFreezerForOlives() {
         compose.setContent { MaterialTheme {
-            com.smartpantry.chef.ui.screens.PantryStockScreen({}, {}, {}, {}, {}, initialLocation = "Dondurucu")
+            com.smartpantry.chef.ui.screens.PantryStockScreen({}, {}, initialLocation = "Dondurucu")
         } }
         compose.onNodeWithText("+ Tüm katalogdan ekle").performScrollTo().performClick()
         compose.onNodeWithText("Yiyecek ara").performTextInput("zeytin")
@@ -232,7 +232,7 @@ class PantryDashboardTest {
 
     @Test fun emptyStockShowsCatalogGroupsAndOpensRedMeat() {
         compose.setContent { MaterialTheme {
-            com.smartpantry.chef.ui.screens.PantryStockScreen({}, {}, {}, {}, {}, initialLocation = "Dondurucu")
+            com.smartpantry.chef.ui.screens.PantryStockScreen({}, {}, initialLocation = "Dondurucu")
         } }
         compose.onNodeWithText("🧀 Peynirler").assertDoesNotExist()
         compose.onNodeWithText("🫒 Zeytinler").assertDoesNotExist()
@@ -246,18 +246,16 @@ class PantryDashboardTest {
         compose.onNodeWithText("Saklama konumu").assertTextContains("Dondurucu")
     }
 
-    @Test fun overviewRoutesAllFourEntryMethodsAndTabs() {
-        var receipt = 0; var barcode = 0; var packaging = 0
+    @Test fun overviewOffersOnlyReceiptAndManualEntry() {
+        var receipt = 0
         compose.setContent { MaterialTheme {
-            PantryScreen({}, {}, { packaging++ }, { receipt++ }, { barcode++ })
+            PantryScreen({}, {}, { receipt++ })
         } }
         compose.onNodeWithText("Ürün Ekle").performScrollTo().performClick()
+        compose.onNodeWithText("Barkod okut").assertDoesNotExist()
+        compose.onNodeWithText("Ambalaj tara").assertDoesNotExist()
         compose.onNodeWithText("Fiş tara").performScrollTo().performClick()
-        compose.onNodeWithText("Ürün Ekle").performScrollTo().performClick()
-        compose.onNodeWithText("Barkod okut").performClick()
-        compose.onNodeWithText("Ürün Ekle").performScrollTo().performClick()
-        compose.onNodeWithText("Ambalaj tara").performClick()
-        compose.runOnIdle { assertEquals(1, receipt); assertEquals(1, barcode); assertEquals(1, packaging) }
+        compose.runOnIdle { assertEquals(1, receipt) }
         compose.onNodeWithText("Ürün Ekle").performScrollTo().performClick()
         compose.onNodeWithText("Elle ekle").performClick()
         compose.onNodeWithText("Gıda kataloğundan seç").performScrollTo().performClick()

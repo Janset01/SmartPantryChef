@@ -105,10 +105,3 @@ fun suggestedStorage(name: String): String {
         else -> "Buzdolabı"
     }
 }
-
-/** Prefer short product-title lines, excluding ingredient and nutrition paragraphs. */
-fun parsePackageProductName(text: String): String? = if (ScannedFoodValidator.classify(text) == ScannedFoodStatus.NOT_FOOD) null else text.lineSequence().map(String::trim)
-    .filter { it.length in 2..70 }
-    .filterNot { Regex("içindekiler|icindekiler|ingredients|besin|nutrition|alerjen|enerji").containsMatchIn(it.lowercase(Locale.forLanguageTag("tr-TR"))) }
-    .filter { ScannedFoodValidator.classify(it) == ScannedFoodStatus.FOOD }
-    .mapNotNull { IngredientCategoryClassifier.knownFoodName(it) }.firstOrNull()

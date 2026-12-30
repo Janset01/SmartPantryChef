@@ -41,8 +41,7 @@ internal fun Ingredient.isLow() = remainingQuantity > 0 && remainingQuantity <= 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> Unit,
-    onOpenPackageScanner: () -> Unit, onOpenReceiptScanner: () -> Unit, onOpenBarcodeScanner: () -> Unit,
-    importedProduct: ScannedPantryProduct? = null, onImportedProductConsumed: () -> Unit = {},
+    onOpenReceiptScanner: () -> Unit,
     onProfile: (() -> Unit)? = null,
     openStocks: Boolean = false, onStocksOpened: () -> Unit = {},
     openAdd: Boolean = false, onAddOpened: () -> Unit = {},
@@ -80,7 +79,6 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
     var almost by remember { mutableIntStateOf(0) }
     var shopping by remember { mutableIntStateOf(0) }
     var todayPlan by remember { mutableStateOf("Bugün için yemek ekle") }
-    LaunchedEffect(importedProduct) { if (importedProduct != null) { tab = 1; manual = true } }
     LaunchedEffect(pantry, tab) {
         val rows = db.recipeIngredientDao().getAllRecipeIngredients()
         val matches = db.recipeDao().getAllRecipes().map { RecipeMatcher.matchRecipe(it, rows.filter { row -> row.recipeId == it.id }, pantry) }
@@ -133,7 +131,7 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
         }
         Box(Modifier.weight(1f)) {
             when(tab) {
-                1 -> key(location, manual) { PantryStockScreen(onShowRecipeSuggestions, { tab = 3 }, onOpenPackageScanner, onOpenReceiptScanner, onOpenBarcodeScanner, importedProduct, onImportedProductConsumed, location, manual, selectedItem) { selectedItem = null } }
+                1 -> key(location, manual) { PantryStockScreen(onShowRecipeSuggestions, { tab = 3 }, location, manual, selectedItem) { selectedItem = null } }
                 2 -> WeeklyMealPlannerScreen({ tab = 0 }, { tab = 3 })
                 3 -> ShoppingListScreen { tab = 0 }
                 else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -205,8 +203,6 @@ fun PantryScreen(onShowRecipeSuggestions: () -> Unit, onShowShoppingList: () -> 
             Text("Ürün Ekle", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink)
             listOf(
                 Triple("Fiş tara", Icons.Outlined.DocumentScanner, onOpenReceiptScanner),
-                Triple("Barkod okut", Icons.Outlined.QrCodeScanner, onOpenBarcodeScanner),
-                Triple("Ambalaj tara", Icons.Outlined.Inventory2, onOpenPackageScanner),
                 Triple("Elle ekle", Icons.Outlined.Edit, { location = "Tümü"; manual = true; tab = 1 })
             ).forEach { (label, icon, action) ->
                 Row(Modifier.fillMaxWidth().clickable { adding = false; action() }.padding(vertical = 16.dp),

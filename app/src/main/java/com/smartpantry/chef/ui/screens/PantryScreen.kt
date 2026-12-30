@@ -102,11 +102,6 @@ private fun pantryPressScale(source: MutableInteractionSource): Float {
 fun PantryStockScreen(
     onShowRecipeSuggestions: () -> Unit,
     onShowShoppingList: () -> Unit,
-    onOpenPackageScanner: () -> Unit,
-    onOpenReceiptScanner: () -> Unit,
-    onOpenBarcodeScanner: () -> Unit,
-    importedProduct: ScannedPantryProduct? = null,
-    onImportedProductConsumed: () -> Unit = {},
     initialLocation: String = "Tümü",
     startManual: Boolean = false,
     selectedItem: Ingredient? = null,
@@ -161,17 +156,6 @@ fun PantryStockScreen(
     var purchase by remember { mutableStateOf("") }
     var dateKind by remember { mutableStateOf("SKT") }
     var saving by remember { mutableStateOf(false) }
-
-    LaunchedEffect(importedProduct) {
-        importedProduct?.let { scanned ->
-            name = scanned.name
-            quantity = scanned.quantity
-            selectedUnit = scanned.unit
-            expirationDate = scanned.expirationDate
-            showManualForm = true
-            onImportedProductConsumed()
-        }
-    }
 
     // Dialoglarda kullanılacak malzemeler
     var repeatPurchase by remember { mutableStateOf<ProductStock?>(null) }

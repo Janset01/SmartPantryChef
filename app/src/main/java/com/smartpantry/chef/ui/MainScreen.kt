@@ -42,9 +42,7 @@ import com.smartpantry.chef.ui.screens.ProfessionalKitchenScreen
 import com.smartpantry.chef.ui.screens.WeeklyMealPlannerScreen
 import com.smartpantry.chef.ui.screens.HomeScreen
 import com.smartpantry.chef.ui.screens.PantryRecipeSuggestionsScreen
-import com.smartpantry.chef.ui.screens.ReceiptBarcodeScreen
-import com.smartpantry.chef.ui.screens.PackageDateScannerScreen
-import com.smartpantry.chef.ui.screens.ScannedPantryProduct
+import com.smartpantry.chef.ui.screens.ReceiptScannerScreen
 import com.smartpantry.chef.ui.screens.PantryScreen
 import com.smartpantry.chef.ui.screens.ProfileScreen
 import com.smartpantry.chef.ui.screens.RecipeDetailScreen
@@ -84,9 +82,6 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
     val menuStateHolder = rememberSaveableStateHolder()
     val rootStateHolder = rememberSaveableStateHolder()
     var showReceiptScanner by remember { mutableStateOf(false) }
-    var showBarcodeScanner by remember { mutableStateOf(false) }
-    var showPackageScanner by remember { mutableStateOf(false) }
-    var scannedPantryProduct by remember { mutableStateOf<ScannedPantryProduct?>(null) }
     var showShoppingList by remember {
         mutableStateOf(false)
     }
@@ -104,8 +99,6 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
         selectedMenuCollection = null
         showProfessionalKitchen = false
         showReceiptScanner = false
-        showBarcodeScanner = false
-        showPackageScanner = false
     }
 
     var openStocks by remember { mutableStateOf(false) }
@@ -113,7 +106,7 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
     val suggestionState = if (showPantrySuggestions) rememberSaveableStateHolder() else null
     val atHome = selectedIndex == 0 && selectedRecipe == null && selectedMenuCollection == null &&
         !showCategoryScreen && !showProfessionalKitchen && !showPantrySuggestions &&
-        !showShoppingList && !showWeeklyPlanner && !showReceiptScanner && !showBarcodeScanner && !showPackageScanner
+        !showShoppingList && !showWeeklyPlanner && !showReceiptScanner
     if (checkStock && atHome) {
         var showReminder by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
@@ -138,8 +131,8 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
     }
 
     BackHandler(enabled = selectedIndex != 0 || selectedRecipe != null || selectedMenuCollection != null ||
-        exploreAllMode >= 0 || showProfessionalKitchen || showReceiptScanner || showBarcodeScanner ||
-        showPackageScanner || showWeeklyPlanner || showCategoryScreen || showShoppingList || showPantrySuggestions) {
+        exploreAllMode >= 0 || showProfessionalKitchen || showReceiptScanner ||
+        showWeeklyPlanner || showCategoryScreen || showShoppingList || showPantrySuggestions) {
         when {
             isEditingRecipe -> isEditingRecipe = false
             selectedRecipe != null -> selectedRecipe = null
@@ -148,8 +141,7 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
                 selectedMenuCollection = null
             }
             exploreAllMode >= 0 -> exploreAllMode = -1
-            showReceiptScanner || showBarcodeScanner -> { showReceiptScanner = false; showBarcodeScanner = false }
-            showPackageScanner -> showPackageScanner = false
+            showReceiptScanner -> { showReceiptScanner = false }
             showShoppingList -> showShoppingList = false
             showWeeklyPlanner -> showWeeklyPlanner = false
             showProfessionalKitchen -> showProfessionalKitchen = false
@@ -312,29 +304,7 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
                     }
                 }
 
-                showReceiptScanner || showBarcodeScanner -> {
-                    ReceiptBarcodeScreen(
-                        barcodeMode = showBarcodeScanner,
-                        onBack = { showReceiptScanner = false; showBarcodeScanner = false },
-                        onBarcodeProduct = { product ->
-                            scannedPantryProduct = product
-                            showBarcodeScanner = false
-                            selectedIndex = 3
-                        }
-                    )
-                }
-
-                showPackageScanner -> {
-                    PackageDateScannerScreen(
-                        onBack = { showPackageScanner = false },
-                        onApplyToPantry = { product ->
-                            scannedPantryProduct = product
-                            showPackageScanner = false
-                            selectedIndex = 3
-                        }
-                    )
-                }
-
+                showReceiptScanner -> ReceiptScannerScreen(onBack = { showReceiptScanner = false })
                 showWeeklyPlanner && !showShoppingList -> {
                     WeeklyMealPlannerScreen(
                         onBack = { showWeeklyPlanner = false },
@@ -432,11 +402,7 @@ fun MainScreen(checkStock: Boolean = false, onStockChecked: () -> Unit = {}) {
                             onShowShoppingList = {
                                 showShoppingList = true
                             },
-                            onOpenPackageScanner = { showPackageScanner = true },
                             onOpenReceiptScanner = { showReceiptScanner = true },
-                            onOpenBarcodeScanner = { showBarcodeScanner = true },
-                            importedProduct = scannedPantryProduct,
-                            onImportedProductConsumed = { scannedPantryProduct = null },
                             onFilteredSuggestions = { pantrySuggestionFilter = it; showPantrySuggestions = true }
                         )
 
