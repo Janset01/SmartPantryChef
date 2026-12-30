@@ -42,7 +42,15 @@ class PantryScanParserTest {
         assertEquals(listOf("tulum peyniri", "tulum peyniri", "salatalık", "sivri biber", "domates"), rows.map { it.name })
         assertEquals(ScannedAmount("250", "Gram"), rows.first().amount)
         assertEquals(ScannedAmount("1.535", "Kilogram"), rows[2].amount)
-        assertNull(rows.last().amount)
+        assertEquals(ScannedAmount("1", "Paket"), rows.last().amount)
+        assertTrue(rows.last().assumedCount)
+    }
+
+    @Test fun receiptFillsEveryRowWithoutTreatingPricesAsCounts() {
+        val rows = receiptFoods("DOMATES KOKTEYL PAKE\nDOMATES KOKTEYL PAKE\nELMA 49,90\n2 X 20,00\nBİBER SİVRİ PAKET\nDOMATES PAKET 500 G\nDOMATES 3 PKT")
+        assertEquals(listOf("1 Paket", "1 Paket", "1 Adet", "2 Paket", "500 Gram", "3 Paket"),
+            rows.map { "${it.amount.quantity} ${it.amount.unit}" })
+        assertEquals(listOf(true, true, true, false, false, false), rows.map { it.assumedCount })
     }
 
     @Test fun receiptRecognizesPackCountsAndSpacedDates() {

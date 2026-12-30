@@ -29,8 +29,8 @@ fun parseReceiptPurchaseDate(text: String): String? = Regex("""\b(\d{1,2})\s*[./
     }.firstOrNull { pantryDate(it) != null }
 
 data class ReceiptFood(
-    val name: String, val amount: ScannedAmount?, val printed: String,
-    val key: String, val id: Int, val learned: Boolean
+    val name: String, val amount: ScannedAmount, val printed: String,
+    val key: String, val id: Int, val learned: Boolean, val assumedCount: Boolean
 )
 
 // Match whole labels. Keep pack sizes and variants, discard prices and purchase counts.
@@ -84,7 +84,17 @@ fun receiptFoods(
                 ScannedAmount((count * each.quantity.toDouble()).toString().removeSuffix(".0"), each.unit)
             else -> each ?: preceding
         }
-        add(ReceiptFood(name.orEmpty(), amount, "$previous $line".trim(), key, id, learned != null))
+        val packageLabel = Regex("""(?i)\b(?:paket|pake|pak|pkt)\b""")
+        val packageCount = Regex("""(?i)\b([1-9]\d*)\s*(?:paket|pake|pak|pkt)\b""")
+            .find(label)?.groupValues?.get(1)
+        val filled = when {
+            amount != null && amount.unit != "Adet" -> amount
+            packageCount != null || packageLabel.containsMatchIn(label) ->
+                ScannedAmount(packageCount ?: amount?.quantity ?: "1", "Paket")
+            else -> amount ?: ScannedAmount("1", "Adet")
+        }
+        add(ReceiptFood(name.orEmpty(), filled, "$previous $line".trim(), key, id, learned != null,
+            assumedCount = amount == null && packageCount == null))
     }
 }
 
