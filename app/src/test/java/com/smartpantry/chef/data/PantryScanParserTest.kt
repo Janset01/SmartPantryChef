@@ -4,6 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PantryScanParserTest {
+    @Test fun trailingBundleCountsAreSeparateFromReceiptPrices() {
+        val rows = receiptFoods("ERIKLI SU 5 LT*2 LI %08 *7,99\nERIKLI SU 1,5 LT*6'L\nSUTAS AYRAN 2 LT *7,25")
+        assertEquals(listOf("10", "9", "2"), rows.map { it.amount?.quantity })
+    }
+
     @Test fun correctedLabelsSurvivePriceChangesWithoutReusingAmountsOrChangingOtherRowIds() {
         val receipt = "KLSK BSK 95 G 25,90\nDOMATES"
         val first = receiptFoods(receipt, includeUnknown = true).first()

@@ -74,7 +74,7 @@ fun receiptFoods(
         val name = learned ?: standard
         if (name == null && (!includeUnknown || !Regex("[a-z]{3}").containsMatchIn(key) ||
                 parseReceiptPurchaseDate(line) != null)) continue
-        val amount = receiptAmount(label, previous)
+        val amount = receiptAmount(line.substringBefore('%'), previous)
         add(ReceiptFood(name.orEmpty(), amount, "$previous $line".trim(), key, id, learned != null))
     }
 }
@@ -90,7 +90,10 @@ private fun receiptAmount(label: String, previous: String): ScannedAmount? {
         if (Regex("""(?i)\b(?:paket|pake|pak|pkt)\b""").containsMatchIn(label)) return null
         return each ?: count?.let { ScannedAmount(it, "Adet") }
     }
-    val total = each.quantity.toBigDecimal() * (pack?.groupValues?.get(1) ?: "1").toBigDecimal() *
+    // A trailing bundle count (5 LT*2 LI) differs from a price (*7,99).
+    val bundle = Regex("""(?i)\d\s*(?:kg|g|gr|ml|lt|l)\s*[*x×]\s*([1-9]\d*)\s*['’]?\s*l[iıİuü]?\b""")
+        .find(label)?.groupValues?.get(1)
+    val total = each.quantity.toBigDecimal() * (pack?.groupValues?.get(1) ?: bundle ?: "1").toBigDecimal() *
         (count ?: "1").toBigDecimal()
     return ScannedAmount(total.stripTrailingZeros().toPlainString(), each.unit)
 }
