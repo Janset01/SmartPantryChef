@@ -13,6 +13,24 @@ import org.junit.Rule
 import org.junit.Test
 
 class PantryDashboardTest {
+    @Test fun moveDialogAcceptsPartialAndFullQuantities() {
+        val item = com.smartpantry.chef.data.Ingredient(name = "Kıyma", initialQuantity = 2.0,
+            remainingQuantity = 2.0, unit = "Kilogram", expirationDate = "")
+        val stock = com.smartpantry.chef.data.ProductStock(listOf(item))
+        var moved = 0.0
+        compose.setContent { MaterialTheme {
+            com.smartpantry.chef.ui.screens.StockAmountDialog(stock, false, false, {}, moveTo = "Dondurucu") { value, _ ->
+                moved = value
+            }
+        } }
+        compose.onNodeWithText("Miktar").performTextInput("1,5")
+        compose.onNodeWithText("Taşı").performClick()
+        compose.runOnIdle { assertEquals(1.5, moved, 0.0) }
+        compose.onNodeWithText("Tüm miktarı seç").performScrollTo().performClick()
+        compose.onNodeWithText("Taşı").performClick()
+        compose.runOnIdle { assertEquals(2.0, moved, 0.0) }
+    }
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @org.junit.Before fun allowNotifications() {
@@ -142,12 +160,14 @@ class PantryDashboardTest {
         val entries = listOf(milk, milk.copy(id = 2, storageLocation = "Dondurucu"),
             milk.copy(id = 3, name = "Elma"))
         compose.setContent { MaterialTheme {
-            com.smartpantry.chef.ui.screens.pantry.StockSearch(entries, true, {}, {}, {}, {}, { _, _ -> }) {
+            com.smartpantry.chef.ui.screens.pantry.StockSearch(entries, true, {}, {}, {}, {}, {}, { _, _ -> }) {
                 androidx.compose.material3.Text("Stok listesi")
             }
         } }
         compose.onNode(hasSetTextAction()).performTextInput("sut")
         compose.onNodeWithText("2 sonuç").assertExists()
+        compose.onNodeWithText("Dondurucuya taşı").assertHasClickAction()
+        compose.onNodeWithText("Çözdürmeye aldım").assertHasClickAction()
         compose.onNodeWithText("Buzdolabı").assertExists()
         compose.onNodeWithText("Dondurucu").assertExists()
         compose.onNodeWithText("Elma").assertDoesNotExist()
@@ -230,9 +250,18 @@ class PantryDashboardTest {
         compose.onNodeWithText("Saklama konumu").assertTextContains("Dondurucu")
     }
 
+    private val isolated = lazy {
+        androidx.room.Room.inMemoryDatabaseBuilder(compose.activity, com.smartpantry.chef.data.AppDatabase::class.java).build()
+    }
+
+    @org.junit.After fun closeIsolatedStock() {
+        if (isolated.isInitialized()) isolated.value.close()
+    }
+
     @Test fun emptyStockShowsCatalogGroupsAndOpensRedMeat() {
+        val db = isolated.value
         compose.setContent { MaterialTheme {
-            com.smartpantry.chef.ui.screens.PantryStockScreen({}, {}, initialLocation = "Dondurucu")
+            com.smartpantry.chef.ui.screens.PantryStockScreen({}, {}, initialLocation = "Dondurucu", database = db)
         } }
         compose.onNodeWithText("🧀 Peynirler").assertDoesNotExist()
         compose.onNodeWithText("🫒 Zeytinler").assertDoesNotExist()

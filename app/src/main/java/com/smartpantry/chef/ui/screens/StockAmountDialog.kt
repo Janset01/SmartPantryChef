@@ -22,7 +22,7 @@ private val measures = listOf("Adet", "Gram", "Kilogram", "Mililitre", "Litre", 
 @Composable
 internal fun StockAmountDialog(
     stock: ProductStock, discard: Boolean, busy: Boolean,
-    onDismiss: () -> Unit, onConfirm: (Double, Boolean) -> Unit
+    onDismiss: () -> Unit, moveTo: String? = null, onConfirm: (Double, Boolean) -> Unit
 ) {
     val limit = if (discard) stock.total else stock.available
     var unit by rememberSaveable { mutableStateOf(stock.unit) }
@@ -49,7 +49,11 @@ internal fun StockAmountDialog(
     val remaining = limit - deduction
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (discard) "Çöpe attım" else "Kullandım") },
+        title = { Text(when (moveTo) {
+            "Dondurucu" -> "Dondurucuya taşı"
+            "Buzdolabı" -> "Çözdürmeye aldım"
+            else -> if (discard) "Çöpe attım" else "Kullandım"
+        }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${stock.first.name} · ${stock.first.storageLocation}", fontWeight = FontWeight.Bold)
@@ -107,7 +111,10 @@ internal fun StockAmountDialog(
                 if (input.isNotBlank() && parsePositivePantryQuantity(input) == null)
                     Text("Sıfırdan büyük bir miktar gir.", color = MaterialTheme.colorScheme.error)
                 val result = if (discard) "Kalan tarihi geçmiş stok" else "Kalan kullanılabilir stok"
-                if (valid && suggested != null) Text("Düşülecek · ${stockAmount(deduction)} ${stock.unit}")
+                if (moveTo != null) {
+                    Text("Alış tarihi ve ambalaj tarihi korunur.")
+                    if (valid) Text("$moveTo → ${stockAmount(deduction)} ${stock.unit}")
+                } else if (valid && suggested != null) Text("Düşülecek · ${stockAmount(deduction)} ${stock.unit}")
                 Text("$result · ${stockAmount(remaining)} ${stock.unit}", fontWeight = FontWeight.Bold)
                 if (discard) {
                     Row(Modifier.clickable(enabled = !busy) { replace = !replace }, verticalAlignment = Alignment.CenterVertically) {
@@ -119,7 +126,7 @@ internal fun StockAmountDialog(
         },
         confirmButton = {
             Button(enabled = valid && !busy, onClick = { if (valid) onConfirm(deduction, replace) }) {
-                Text(if (discard) "Onayla" else "Stoktan düş")
+                Text(if (moveTo != null) "Taşı" else if (discard) "Onayla" else "Stoktan düş")
             }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("İptal") } }

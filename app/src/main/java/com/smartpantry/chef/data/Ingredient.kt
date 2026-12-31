@@ -38,5 +38,7 @@ data class Ingredient(
     @androidx.room.ColumnInfo(defaultValue = "''")
     val purchaseDate: String = "",
     @androidx.room.ColumnInfo(defaultValue = "'SKT'")
-    val dateType: String = "SKT"
+    val dateType: String = "SKT",
+    val frozenOn: String? = null,
+    val thawStartedOn: String? = null
 )

@@ -94,6 +94,7 @@ fun PantryInventoryTable(
     location: String,
     showEmptyCategories: Boolean,
     onAddCategory: (PantryMainCategory) -> Unit,
+    onMove: (ProductStock) -> Unit = {},
     onNewPurchase: (ProductStock) -> Unit,
     onUseClick: (ProductStock) -> Unit,
     onEditClick: (Ingredient) -> Unit,
@@ -367,7 +368,7 @@ fun PantryInventoryTable(
                             products.forEach { (original, stock) ->
                                 key(stock.first.id) {
                                     Surface(shape = RoundedCornerShape(14.dp), color = Color.White) {
-                                        ProductRow(stock, { onNewPurchase(original) }, { onUseClick(original) }, onEditClick, onDeleteClick, onExpired, location == "Tümü")
+                                        ProductRow(stock, { onNewPurchase(original) }, { onUseClick(original) }, onEditClick, onDeleteClick, onExpired, onMove, location == "Tümü")
                                     }
                                 }
                             }
@@ -425,6 +426,7 @@ internal fun ProductRow(
     onEdit: (Ingredient) -> Unit,
     onDelete: (Ingredient) -> Unit,
     onExpired: (ProductStock, Boolean) -> Unit,
+    onMove: (ProductStock) -> Unit,
     showLocation: Boolean = false
 ) {
     val ink = Color(0xFF38231B)
@@ -464,9 +466,11 @@ internal fun ProductRow(
                     fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = accent)
             }
         }
-        if (expiredOnly) {
-            ShoppingButton { onExpired(ProductStock(expired), false) }
+        val moveLabel = if (stock.first.storageLocation == "Dondurucu") "Çözdürmeye aldım" else "Dondurucuya taşı"
+        if (stock.available > 0) {
+            TextButton(onClick = { onMove(stock) }) { Text(moveLabel, color = Color(0xFF22658A)) }
         }
+        if (expiredOnly) ShoppingButton { onExpired(ProductStock(expired), false) }
         if (!open) return@Column
         Text("${stock.first.storageLocation} · ${stock.batches.size} alış", color = ink, fontWeight = FontWeight.SemiBold)
         if (stock.available < stock.total) Text("Kullanılabilir ${stockAmount(stock.available)} ${stock.unit}", color = accent)
@@ -475,6 +479,13 @@ internal fun ProductRow(
             Column(Modifier.fillMaxWidth().background(Color(0xFFFFFAF5), RoundedCornerShape(12.dp)).padding(12.dp)) {
                 StockDeadline(item)
                 PurchaseDetail("Alış tarihi", item.purchaseDate.ifBlank { "Belirtilmedi" })
+                item.frozenOn?.let { PurchaseDetail("Dondurucuya giriş", it) }
+                item.thawStartedOn?.let { PurchaseDetail("Çözdürmeye başlama", it) }
+                if (stock.batches.size > 1 && item in stock.usable) {
+                    TextButton(onClick = { onMove(ProductStock(listOf(item))) }) {
+                        Text("Bu alış • $moveLabel", color = Color(0xFF22658A))
+                    }
+                }
                 PurchaseDetail(item.dateType, item.expirationDate.ifBlank { "Belirtilmedi" })
                 PurchaseDetail("Kalan", "${stockAmount(item.remainingQuantity)} / ${stockAmount(item.initialQuantity)} ${item.unit}")
                 LinearProgressIndicator(progress = { stockPercent(item) / 100f },

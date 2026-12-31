@@ -105,6 +105,7 @@ fun PantryStockScreen(
     initialLocation: String = "Tümü",
     startManual: Boolean = false,
     selectedItem: Ingredient? = null,
+    database: AppDatabase = AppDatabase.getDatabase(LocalContext.current),
     onSelectionConsumed: () -> Unit = {}
 ) {
 
@@ -115,10 +116,6 @@ fun PantryStockScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
-    val database = remember {
-        AppDatabase.getDatabase(context)
-    }
 
     val ingredientDao = database.ingredientDao()
 
@@ -159,6 +156,7 @@ fun PantryStockScreen(
 
     // Dialoglarda kullanılacak malzemeler
     var repeatPurchase by remember { mutableStateOf<ProductStock?>(null) }
+    var moving by remember { mutableStateOf<ProductStock?>(null) }
     var ingredientToUse by remember {
         mutableStateOf<ProductStock?>(null)
     }
@@ -303,6 +301,7 @@ fun PantryStockScreen(
 
     com.smartpantry.chef.ui.screens.pantry.StockSearch(
         ingredients, enabled = !showManualForm, onExpired = onExpired, onNewPurchase = { repeatPurchase = it },
+        onMove = { moving = it },
         onUse = { ingredientToUse = it }, onEdit = { ingredientToEdit = it }, onDelete = { ingredientToDelete = it }
     ) {
     Column(
@@ -690,6 +689,7 @@ fun PantryStockScreen(
             },
 
             onNewPurchase = { repeatPurchase = it },
+            onMove = { moving = it },
             onUseClick = { ingredient ->
                 ingredientToUse =
                     ingredient
@@ -716,6 +716,30 @@ fun PantryStockScreen(
     // ------------------------------------------------
     // KULLANDIM DIALOG
     // ------------------------------------------------
+
+    moving?.let { stock ->
+        val target = if (stock.first.storageLocation == "Dondurucu") "Buzdolabı" else "Dondurucu"
+        var busy by remember(stock) { mutableStateOf(false) }
+        StockAmountDialog(stock, discard = false, busy = busy, moveTo = target, onDismiss = { moving = null }) { amount, _ ->
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    try {
+                        val moved = com.smartpantry.chef.data.PantryRepository(database).moveStock(stock, amount)
+                        ingredients = ingredientDao.getAllIngredients()
+                        moving = null
+                        Toast.makeText(context, if (moved) "${stock.first.name} → $target" else "Stok değişti. Tekrar seç.", Toast.LENGTH_SHORT).show()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Taşıma tamamlanamadı.", Toast.LENGTH_SHORT).show()
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        }
+    }
 
     repeatPurchase?.let { stock ->
         NewPurchaseDialog(stock, onDismiss = { repeatPurchase = null }) { item, operationId ->

@@ -36,6 +36,7 @@ internal fun StockSearch(
     ingredients: List<Ingredient>,
     enabled: Boolean,
     onNewPurchase: (ProductStock) -> Unit,
+    onMove: (ProductStock) -> Unit,
     onUse: (ProductStock) -> Unit,
     onEdit: (Ingredient) -> Unit,
     onDelete: (Ingredient) -> Unit,
@@ -71,7 +72,7 @@ internal fun StockSearch(
                         Column {
                             Text(stock.first.storageLocation, Modifier.padding(start = 12.dp, top = 8.dp),
                                 color = Color(0xFF725D51), fontSize = 13.sp)
-                            ProductRow(stock, onNewPurchase, onUse, onEdit, onDelete, onExpired)
+                            ProductRow(stock, onNewPurchase, onUse, onEdit, onDelete, onExpired, onMove)
                         }
                     }
                 }

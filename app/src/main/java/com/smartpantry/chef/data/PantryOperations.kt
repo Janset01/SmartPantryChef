@@ -53,9 +53,57 @@ fun planConsumption(required: List<RecipeIngredient>, pantry: List<Ingredient>):
     return changed.map { available.getValue(it) }
 }
 
+private fun Ingredient.relocated(target: String, today: LocalDate): Ingredient {
+    val stamp = today.format(DateTimeFormatter.ofPattern("dd.MM.uuuu", java.util.Locale.ROOT))
+    return when {
+        target == storageLocation -> this
+        target == "Dondurucu" -> copy(storageLocation = target, frozenOn = stamp, thawStartedOn = null)
+        storageLocation == "Dondurucu" -> copy(storageLocation = target, thawStartedOn = stamp)
+        else -> copy(storageLocation = target)
+    }
+}
+
 class PantryRepository(private val db: AppDatabase) {
+    suspend fun moveStock(stock: ProductStock, amount: Double): Boolean = db.withTransaction {
+        val source = stock.first.storageLocation
+        val target = if (source == "Dondurucu") "Buzdolabı" else "Dondurucu"
+        val today = LocalDate.now()
+        val dao = db.ingredientDao()
+        val current = dao.getAllIngredients().associateBy { it.id }
+        if (!amount.isFinite() || amount <= 0 || amount > stock.available ||
+            stock.batches.any { it.storageLocation != source || current[it.id] != it } ||
+            stock.batches.filter { it.isUsableForCooking(today) } != stock.usable
+        ) return@withTransaction false
+
+        var left = amount
+        val changes = mutableListOf<Pair<Ingredient, Double>>()
+        for (item in stock.usable.sortedWith(consumptionOrder)) {
+            if (left <= 0) break
+            val available = pantryConvertQuantity(item.remainingQuantity, item.unit, stock.unit)
+                ?: return@withTransaction false
+            val part = if (left >= available || amount == stock.available) item.remainingQuantity
+                else pantryConvertQuantity(left, stock.unit, item.unit) ?: return@withTransaction false
+            changes += item to part
+            left -= available
+        }
+        if (changes.isEmpty() || left > 1e-9) return@withTransaction false
+        for ((item, part) in changes) {
+            val moved = item.relocated(target, today)
+            if (part >= item.remainingQuantity) dao.updateIngredient(moved)
+            else {
+                dao.updateIngredient(item.copy(remainingQuantity = item.remainingQuantity - part,
+                    initialQuantity = item.initialQuantity - part))
+                dao.insertIngredient(moved.copy(id = 0, initialQuantity = part, remainingQuantity = part))
+            }
+        }
+        record("${stock.first.name} • $source → $target")
+        true
+    }
+
     suspend fun update(item: Ingredient) = db.withTransaction {
-        db.ingredientDao().updateIngredient(item)
+        val old = db.ingredientDao().getAllIngredients().firstOrNull { it.id == item.id } ?: return@withTransaction
+        db.ingredientDao().updateIngredient(item.copy(storageLocation = old.storageLocation)
+            .relocated(item.storageLocation, LocalDate.now()))
         record("${item.name} düzenlendi • ${item.storageLocation}")
     }
 
@@ -93,12 +141,15 @@ class PantryRepository(private val db: AppDatabase) {
         if (db.pantryOperationDao().find(operationId) != null) return@withTransaction false
         require(incoming.name.isNotBlank() && incoming.remainingQuantity.isFinite() && incoming.remainingQuantity > 0)
         require(incoming.expirationDate.isBlank() || pantryDate(incoming.expirationDate) != null)
+        val entry = if (incoming.storageLocation == "Dondurucu" && incoming.frozenOn == null)
+            incoming.copy(storageLocation = "Buzdolabı").relocated("Dondurucu", LocalDate.now()) else incoming
         val old = if (separatePurchase) null else db.ingredientDao().getAllIngredients().firstOrNull {
+            it.frozenOn == entry.frozenOn && it.thawStartedOn == entry.thawStartedOn &&
             pantryIngredientNamesMatch(it.name, incoming.name) && it.storageLocation == incoming.storageLocation &&
                 it.expirationDate == incoming.expirationDate && it.dateType == incoming.dateType &&
                 it.purchaseDate == incoming.purchaseDate && pantryConvertQuantity(incoming.remainingQuantity, incoming.unit, it.unit) != null
         }
-        if (old == null) db.ingredientDao().insertIngredient(incoming)
+        if (old == null) db.ingredientDao().insertIngredient(entry)
         else {
             val amount = pantryConvertQuantity(incoming.remainingQuantity, incoming.unit, old.unit)!!
             db.ingredientDao().updateIngredient(old.copy(initialQuantity = old.initialQuantity + amount, remainingQuantity = old.remainingQuantity + amount))

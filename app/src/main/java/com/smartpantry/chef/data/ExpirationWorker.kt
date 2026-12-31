@@ -100,6 +100,13 @@ suspend fun processIngredientExpirations(
 
     ingredients.forEach { ingredient ->
         if (ingredient.remainingQuantity <= 0) return@forEach
+        ingredient.thawStartedOn?.let { date ->
+            if (ingredient.storageLocation == "Buzdolabı" &&
+                pantryDate(date)?.isBefore(java.time.LocalDate.now()) == true) {
+                showExpirationNotificationOnce(context, ingredient, "thaw_$date",
+                    "Çözdürme hatırlatması", "${ingredient.name} için $date tarihinde çözdürmeye başladın. Stok durumunu kontrol et.")
+            }
+        }
 
         val expiration =
             try {

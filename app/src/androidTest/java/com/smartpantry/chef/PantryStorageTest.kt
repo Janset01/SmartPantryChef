@@ -14,6 +14,33 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PantryStorageTest {
+    @Test fun freezeAndThawPreserveBatches() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val repo = PantryRepository(db)
+            val dao = db.ingredientDao()
+            val meat = Ingredient(name = "Kıyma", initialQuantity = 1.0, remainingQuantity = 1.0,
+                unit = "Kilogram", expirationDate = "20.12.2099", purchaseDate = "01.01.2025")
+            repo.add(meat, "first")
+            repo.add(meat.copy(initialQuantity = 1000.0, remainingQuantity = 1000.0,
+                unit = "Gram", expirationDate = "21.12.2099"), "second")
+            val before = groupStock(dao.getAllIngredients()).single()
+            assertFalse(repo.moveStock(before, 2.1))
+            assertTrue(repo.moveStock(before, 1.5))
+            assertFalse(repo.moveStock(before, 1.5))
+            val frozen = groupStock(dao.getAllIngredients().filter { it.storageLocation == "Dondurucu" }).single()
+            assertEquals(1.5, frozen.total, 1e-8)
+            assertEquals(1.0, frozen.first.remainingQuantity, 1e-8)
+            assertEquals(meat.expirationDate, frozen.first.expirationDate)
+            assertTrue(frozen.batches.all { it.frozenOn != null && it.thawStartedOn == null })
+            assertTrue(repo.moveStock(frozen, frozen.total))
+            val after = groupStock(dao.getAllIngredients()).single()
+            assertEquals(2.0, after.total, 1e-8)
+            assertTrue(after.batches.all { it.storageLocation == "Buzdolabı" && it.purchaseDate == meat.purchaseDate })
+            assertEquals(2, after.batches.count { it.thawStartedOn != null })
+        } finally { db.close() }
+    }
+
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test fun inventoryAndOperationIdsSurviveDatabaseReopen() = runBlocking {

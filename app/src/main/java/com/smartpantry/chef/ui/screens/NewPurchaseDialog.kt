@@ -72,7 +72,7 @@ internal fun NewPurchaseDialog(
                 saving = true
                 scope.launch {
                     try {
-                        onSave(template.copy(id = 0, purchaseDate = purchase, expirationDate = expiry.trim(),
+                        onSave(template.copy(id = 0, frozenOn = null, thawStartedOn = null, purchaseDate = purchase, expirationDate = expiry.trim(),
                             initialQuantity = amount, remainingQuantity = amount, unit = stock.unit), operationId)
                     } catch (e: CancellationException) {
                         throw e

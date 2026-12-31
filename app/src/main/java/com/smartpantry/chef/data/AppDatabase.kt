@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecipeViewEvent::class,
         PantryOperation::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -220,6 +220,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE ingredients ADD COLUMN frozenOn TEXT")
+                database.execSQL("ALTER TABLE ingredients ADD COLUMN thawStartedOn TEXT")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
 
             return INSTANCE ?: synchronized(this) {
@@ -243,7 +250,8 @@ abstract class AppDatabase : RoomDatabase() {
                             MIGRATION_14_15,
                             MIGRATION_15_16,
                             MIGRATION_16_17,
-                            MIGRATION_17_18
+                            MIGRATION_17_18,
+                            MIGRATION_18_19
                         )
                         .build()
 
